@@ -13,7 +13,7 @@
 // NASA_API_KEY (kostenlos auf api.nasa.gov; sonst DEMO_KEY), WIKI_CONTACT (Kontakt für Wikimedia).
 import fs from 'node:fs';
 import path from 'node:path';
-import { DEFAULT_CATEGORIES } from '../shared/categories.js';
+import { DEFAULT_CATEGORIES, fitsCategory, relevance, classifyText } from '../shared/categories.js';
 import { configureWikipedia, fetchArticle, qualitySearch, categoryMembers } from '../shared/wikipedia.js';
 import { addWikidataFacts } from '../shared/wikidata.js';
 import { fetchApod, fetchNasaLibrary } from './sources/nasa.js';
@@ -40,7 +40,29 @@ const state = readJson(path.join(OUT, '_state.json'), { tried: {}, search: {}, n
 const byId = new Map(index.posts.map((p) => [p.id, p]));
 const firstRun = index.posts.length === 0;
 
-if (process.argv.includes('--if-small') && index.posts.length >= 100) {
+// Einmalige Aufräumrunde: Wikipedia-Artikel, die nicht zu ihrer Kategorie passen (frühere Läufe hatten
+// noch keinen Themenfilter für Suchtreffer), in die passende Kategorie verschieben – oder nach Allgemeinwissen.
+let changed = 0;
+if (!state.cleanup1) {
+  for (const [id, p] of byId) {
+    const cat = DEFAULT_CATEGORIES.find((c) => c.slug === p.category);
+    if (p.sourceType !== 'wikipedia' || !cat || cat.seeds.includes(p.title)) continue;
+    const text = `${p.title} ${p.teaser}`;
+    if (relevance(text, cat) > 0) continue;
+    const best = DEFAULT_CATEGORIES.find((c) => c.slug === classifyText(text));
+    const target = best && relevance(text, best) >= 3 ? best.slug : 'allgemeinwissen';
+    if (target === p.category) continue;
+    p.category = target;
+    const file = path.join(OUT, 'posts', `${id}.json`);
+    const full = readJson(file, null);
+    if (full) { full.category = target; fs.writeFileSync(file, JSON.stringify(full)); }
+    changed++;
+    log(`  ~ ${p.title}: ${cat.name} → ${target}`);
+  }
+  state.cleanup1 = true;
+}
+
+if (process.argv.includes('--if-small') && byId.size >= 100 && !changed) {
   log(`Katalog hat bereits ${index.posts.length} Beiträge – übersprungen (--if-small).`);
   process.exit(0);
 }
@@ -69,7 +91,7 @@ async function* candidates(cat) {
     try { res = await qualitySearch(term, 'de', s.offset, 50); } catch (e) { log('Suche fehlgeschlagen:', e.message); break; }
     s.offset += 50;
     if (!res.titles.length || s.offset >= res.total) { s.exhausted.push(term); s.term++; s.offset = 0; }
-    for (const t of res.titles) yield { title: t, seed: false };
+    for (const t of res.titles) yield { title: t, seed: false, search: true };
   }
   for (const wc of cat.wiki) {
     if (!timeLeft()) return;
@@ -79,7 +101,7 @@ async function* candidates(cat) {
 
 async function wikipediaFor(cat, want) {
   let n = 0;
-  for await (const { title, seed } of candidates(cat)) {
+  for await (const { title, seed, search } of candidates(cat)) {
     if (n >= want || !timeLeft()) break;
     if (state.tried[title]) continue;
     try {
@@ -88,6 +110,7 @@ async function wikipediaFor(cat, want) {
       if (byId.has(a.id)) { state.tried[title] = 'doppelt'; continue; }
       if (a.teaser.length < 120) { state.tried[title] = 'zu kurz'; continue; }
       if (!a.imageUrl && !seed) { state.tried[title] = 'kein Bild'; continue; }
+      if (search && !fitsCategory(`${a.title} ${a.teaser}`, cat, DEFAULT_CATEGORIES)) { state.tried[title] = 'passt nicht'; continue; }
       addPost(a, cat.slug);
       state.tried[title] = 'ok';
       n++;
