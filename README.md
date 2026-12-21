@@ -1,6 +1,8 @@
 # WISSEN – Social Media, aber zum Lernen
 
 Ein vertikaler Wissensfeed im Stil von TikTok/Instagram – mit echten Inhalten aus nachvollziehbaren Quellen
+
+**App öffnen:** https://daniel710-dotcom.github.io/wissen/
 statt Unterhaltung. **Keine KI, kein Server, kein Konto, keine Kosten.** Die App läuft als Web-App auf
 GitHub Pages und lässt sich auf dem Handy wie eine normale App installieren.
 
@@ -41,7 +43,7 @@ Nichts davon wird umgeschrieben oder von einer KI erzeugt.
 2. Optional, für mehr NASA-Inhalte: kostenlosen Schlüssel auf https://api.nasa.gov holen und unter
    **Settings → Secrets and variables → Actions** als `NASA_API_KEY` speichern (sonst wird `DEMO_KEY` genutzt).
 3. **Actions → „Katalog & App“ → Run workflow**. Der erste Lauf dauert 15–40 Minuten.
-   Danach ist die App unter `https://<dein-name>.github.io/<repo>/` erreichbar und aktualisiert sich täglich.
+   Danach ist die App unter **https://daniel710-dotcom.github.io/wissen/** erreichbar und aktualisiert sich täglich.
 
 **Aufs Handy:** Adresse im Browser öffnen → *Teilen → Zum Home-Bildschirm* (iPhone) bzw. *Menü → App installieren* (Android).
 
