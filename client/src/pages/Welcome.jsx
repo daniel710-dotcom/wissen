@@ -3,28 +3,6 @@ import { api } from '../lib/api.js';
 import { useApp } from '../lib/store.jsx';
 import Icon from '../components/Icon.jsx';
 
-export function PasswordGate() {
-  const { loadMe, loadCategories } = useApp();
-  const [pw, setPw] = useState('');
-  const [err, setErr] = useState(null);
-  const submit = async (e) => {
-    e.preventDefault();
-    try { await api.post('/auth', { password: pw }); const m = await loadMe(); if (m.authed) loadCategories(); }
-    catch (e2) { setErr(e2.message); }
-  };
-  return (
-    <div className="welcome">
-      <Logo />
-      <form className="welcome-card" onSubmit={submit}>
-        <p className="muted">Diese WISSEN-Instanz ist privat.</p>
-        <input className="input" type="password" placeholder="Passwort" value={pw} onChange={(e) => setPw(e.target.value)} autoFocus />
-        {err && <p className="error-text">{err}</p>}
-        <button className="btn primary block">Weiter</button>
-      </form>
-    </div>
-  );
-}
-
 export function Logo({ small = false }) {
   return <div className={`logo ${small ? 'small' : ''}`}><span className="logo-mark">W</span>WISSEN</div>;
 }
@@ -89,12 +67,12 @@ export default function Welcome() {
           </>
         )}
         <form onSubmit={create} className="stack">
-          <input className="input" placeholder="Dein Name" value={name} onChange={(e) => setName(e.target.value)} maxLength={40} />
+          <input className="input" placeholder="Wie heißt du?" value={name} onChange={(e) => setName(e.target.value)} maxLength={40} />
           {err && <p className="error-text">{err}</p>}
-          <button className="btn primary block" disabled={!name.trim()}>Neues Profil anlegen</button>
+          <button className="btn primary block" disabled={!name.trim()}>Los geht's</button>
         </form>
       </div>
-      <p className="muted small center">Profile trennen Likes, Gespeichertes und Interessen – praktisch, wenn Freunde die App mitnutzen.</p>
+      <p className="muted small center">Kein Konto nötig. Deine Likes und eigenen Beiträge bleiben auf diesem Gerät.</p>
     </div>
   );
 }

@@ -1,50 +1,63 @@
-// Wikipedia-Quelle: holt Originaltexte (CC BY-SA 4.0) und frei lizenzierte Bilder (Wikimedia Commons)
-// über die offiziellen, kostenlosen Wikimedia-APIs. Es wird nichts umgeschrieben oder generiert:
+// Wikipedia-Quelle – läuft im Browser (App) und in Node (Katalog-Builder).
+// Holt Originaltexte (CC BY-SA 4.0) und frei lizenzierte Bilder (Wikimedia Commons) über die
+// offiziellen, kostenlosen Wikimedia-APIs. Es wird nichts umgeschrieben oder generiert:
 // Teaser = Original-Einleitung, Detailtext = Original-Abschnitte (gekürzt, als Auszug gekennzeichnet).
 
-const UA =
-  process.env.WIKI_USER_AGENT ||
-  'WISSEN-Lernapp/0.1 (privates Lernprojekt; https://www.mediawiki.org/wiki/API:Etiquette)';
+const IS_BROWSER = typeof window !== 'undefined';
+const opts = {
+  userAgent: 'WISSEN-Lernapp/0.2 (privates Lernprojekt; https://www.mediawiki.org/wiki/API:Etiquette)',
+  minGap: IS_BROWSER ? 250 : 900, // Abstand zwischen Anfragen in ms
+  log: () => {},
+};
+export function configureWikipedia(o) { Object.assign(opts, o); }
 
-// Abschnitte, die keine Lerninhalte enthalten (Literaturlisten usw.)
-const SKIP_SECTIONS = /^(literatur|weblinks|einzelnachweise|anmerkungen|siehe auch|quellen|belege|fußnoten|filmografie|diskografie|dokumentationen?|weitere literatur|rezeption in der populärkultur)$/i;
+const SKIP_SECTIONS = /^(literatur|weblinks|einzelnachweise|anmerkungen|siehe auch|quellen|belege|fußnoten|filmografie|diskografie|dokumentationen?|weitere literatur|rezeption in der populärkultur|werke|schriften|veröffentlichungen|auszeichnungen)$/i;
 const MAX_BODY_CHARS = 14000;
+export const QUALITY_CATS = { 'Kategorie:Wikipedia:Exzellent': 'exzellent', 'Kategorie:Wikipedia:Lesenswert': 'lesenswert' };
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let lastCall = 0;
-const MIN_GAP = Number(process.env.WIKI_MIN_GAP_MS) || 700; // Abstand zwischen Anfragen
 
-// Höflicher Abruf: Anfragen mit Abstand, bei 429/503 mit Wartezeit erneut versuchen
+// Höflicher Abruf: Anfragen mit Abstand, bei 429/5xx mit wachsender Wartezeit erneut versuchen
 async function getJson(url, attempt = 0) {
-  const wait = lastCall + MIN_GAP - Date.now();
-  lastCall = Math.max(Date.now(), lastCall + MIN_GAP);
+  const wait = lastCall + opts.minGap - Date.now();
+  lastCall = Math.max(Date.now(), lastCall + opts.minGap);
   if (wait > 0) await sleep(wait);
-  const res = await fetch(url, { headers: { 'User-Agent': UA, 'Api-User-Agent': UA, Accept: 'application/json' } });
+  if (IS_BROWSER && url.includes('/w/api.php')) url += '&origin=*'; // CORS für Browser
+  const headers = IS_BROWSER ? { 'Api-User-Agent': opts.userAgent } : { 'User-Agent': opts.userAgent, 'Api-User-Agent': opts.userAgent };
+  let res;
+  try {
+    res = await fetch(url, { headers });
+  } catch (e) {
+    if (attempt < 3) { await sleep(2000 * (attempt + 1)); return getJson(url, attempt + 1); }
+    throw new Error(`Netzwerkfehler: ${e.message}`);
+  }
   if (res.status === 404) return null;
   if ((res.status === 429 || res.status >= 500) && attempt < 6) {
     const retry = Math.max(Number(res.headers.get('retry-after')) || 0, 2 ** attempt * 3); // 3, 6, 12, 24 … s
+    opts.log(`[wikipedia] HTTP ${res.status} – warte ${Math.min(retry, 60)} s`);
     await sleep(Math.min(retry, 60) * 1000);
     return getJson(url, attempt + 1);
   }
   if (!res.ok) throw new Error(`Wikipedia HTTP ${res.status}`);
   return res.json();
 }
+export { getJson as wikiGetJson };
 
 const api = (lang) => `https://${lang}.wikipedia.org/w/api.php`;
 const rest = (lang) => `https://${lang}.wikipedia.org/api/rest_v1`;
 const enc = (t) => encodeURIComponent(t.replace(/ /g, '_'));
 
-const stripHtml = (s = '') =>
-  s.replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
+export const stripHtml = (s = '') =>
+  s.replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/\s+/g, ' ').trim();
 
-// Wandelt den Plaintext-Export ("== Abschnitt ==") in unser Markdown-light um.
+// Wandelt den Plaintext-Export ("== Abschnitt ==") in Markdown-light um.
 export function extractToMarkdown(extract) {
-  const lines = extract.split('\n');
   const out = [];
   let skipLevel = 0;
   let truncated = false;
   let len = 0;
-  for (const raw of lines) {
+  for (const raw of extract.split('\n')) {
     const line = raw.trim();
     const h = line.match(/^(={2,6})\s*(.+?)\s*\1$/);
     if (h) {
@@ -60,9 +73,35 @@ export function extractToMarkdown(extract) {
     out.push(line);
     len += line.length;
   }
-  // leere Überschriften (ohne Text danach) entfernen
-  const cleaned = out.filter((l, i) => !(l.startsWith('#') && (i === out.length - 1 || out[i + 1].startsWith('#') && out[i + 1].split(' ')[0].length <= l.split(' ')[0].length)));
+  // Überschriften ohne Text darunter entfernen
+  const depth = (l) => l.split(' ')[0].length;
+  const cleaned = out.filter((l, i) => !(l.startsWith('#') && (i === out.length - 1 || (out[i + 1].startsWith('#') && depth(out[i + 1]) <= depth(l)))));
   return { markdown: cleaned.join('\n\n'), truncated };
+}
+
+/** Teilt die Einleitung: erste(r) Absatz/Absätze als Teaser (an Satzgrenze, unverändert), Rest bleibt im Text. */
+export function splitIntro(extract) {
+  // Export-Artefakte entfernen (leere Klammern von Audio-/Bild-Links, doppelte Leerzeichen)
+  extract = extract.replace(/\s*\(\s*[;,]?\s*\)/g, '').replace(/[ \u00a0]{2,}/g, ' ');
+  const firstHeading = extract.search(/\n={2,6}[^=\n]+={2,6}/);
+  const intro = (firstHeading < 0 ? extract : extract.slice(0, firstHeading)).trim();
+  const rest = firstHeading < 0 ? '' : extract.slice(firstHeading);
+  const paras = intro.split(/\n+/).map((x) => x.trim()).filter(Boolean);
+  let teaser = paras.shift() || '';
+  if (teaser.length < 160 && paras.length) teaser += ' ' + paras.shift();
+  if (teaser.length > 520) {
+    // an einer Satzgrenze kürzen; der Rest des Absatzes wandert in den Detailtext
+    const sentences = teaser.match(/[^.!?]+[.!?]+(?=\s+[A-ZÄÖÜ0-9„"(]|$)/g) || [teaser];
+    let t = '';
+    while (sentences.length && (t + sentences[0]).length <= 520) t += sentences.shift();
+    if (t.trim().length > 80) { paras.unshift(sentences.join('').trim()); teaser = t.trim(); }
+  }
+  // Endet der Teaser mit einem Doppelpunkt (z. B. weil eine Formel entfernt wurde), am letzten Satzende kürzen
+  if (/:\s*$/.test(teaser)) {
+    const cut = teaser.replace(/:\s*$/, '').search(/[.!?][^.!?]*$/);
+    if (cut > 80) teaser = teaser.slice(0, cut + 1);
+  }
+  return { teaser, body: paras.join('\n') + '\n' + rest };
 }
 
 // Lizenz- und Urheberangaben der Bilder (extmetadata) in einem Aufruf
@@ -90,36 +129,17 @@ async function imageInfo(lang, fileTitles, width = 1280) {
   return result;
 }
 
-/** Teilt die Einleitung: erste(r) Absatz/Absätze als Teaser (an Satzgrenze, unverändert), Rest bleibt im Text. */
-export function splitIntro(extract) {
-  // Export-Artefakte entfernen (leere Klammern von Audio-/Bild-Links, doppelte Leerzeichen)
-  extract = extract.replace(/\s*\(\s*[;,]?\s*\)/g, '').replace(/[ \u00a0]{2,}/g, ' ');
-  const firstHeading = extract.search(/\n={2,6}[^=\n]+={2,6}/);
-  const intro = (firstHeading < 0 ? extract : extract.slice(0, firstHeading)).trim();
-  const rest = firstHeading < 0 ? '' : extract.slice(firstHeading);
-  const paras = intro.split(/\n+/).map((x) => x.trim()).filter(Boolean);
-  let teaser = paras.shift() || '';
-  if (teaser.length < 160 && paras.length) teaser += ' ' + paras.shift();
-  if (teaser.length > 520) {
-    // an einer Satzgrenze kürzen; der Rest des Absatzes wandert in den Detailtext
-    const sentences = teaser.match(/[^.!?]+[.!?]+(?=\s+[A-ZÄÖÜ0-9„"(]|$)/g) || [teaser];
-    let t = '';
-    while (sentences.length && (t + sentences[0]).length <= 520) t += sentences.shift();
-    if (t.trim().length > 80) { paras.unshift(sentences.join('').trim()); teaser = t.trim(); }
-  }
-  return { teaser, body: paras.join('\n') + '\n' + rest };
-}
-
 /** Lädt einen Artikel vollständig (3 API-Aufrufe). Gibt null zurück, wenn er fehlt oder ungeeignet ist. */
 export async function fetchArticle(title, lang = 'de') {
   const q = await getJson(
-    `${api(lang)}?action=query&format=json&formatversion=2&redirects=1&prop=extracts|extlinks|info|pageimages|pageprops&ppprop=disambiguation&piprop=name&explaintext=1&exsectionformat=wiki&ellimit=40&elexpandurl=1&inprop=url&titles=${encodeURIComponent(title)}`
+    `${api(lang)}?action=query&format=json&formatversion=2&redirects=1&prop=extracts|extlinks|info|pageimages|pageprops|categories&ppprop=disambiguation|wikibase_item&piprop=name&clcategories=${encodeURIComponent(Object.keys(QUALITY_CATS).join('|'))}&explaintext=1&exsectionformat=wiki&ellimit=40&elexpandurl=1&inprop=url&titles=${encodeURIComponent(title)}`
   );
   const page = q?.query?.pages?.[0];
   if (!page || page.missing || page.pageprops?.disambiguation !== undefined || !page.extract) return null;
   const realTitle = page.title;
   const { teaser, body } = splitIntro(page.extract);
   const { markdown, truncated } = extractToMarkdown(body);
+  const quality = (page.categories || []).map((c) => QUALITY_CATS[c.title]).filter(Boolean)[0] || null;
 
   // Bilder aus dem Artikel (inkl. Grafiken), mit Urheber- und Lizenzangaben von Wikimedia Commons
   const gallery = [];
@@ -127,7 +147,7 @@ export async function fetchArticle(title, lang = 'de') {
   try {
     const media = await getJson(`${rest(lang)}/page/media-list/${enc(realTitle)}`);
     const leadName = page.pageimage ? page.pageimage.replace(/_/g, ' ') : null;
-    const items = (media?.items || []).filter((i) => i.type === 'image' && i.title && !/\.gif$/i.test(i.title) && !/(icon|logo|flag|flagge|wappen|symbol|qsicon|disambig)/i.test(i.title));
+    const items = (media?.items || []).filter((i) => i.type === 'image' && i.title && !/\.gif$/i.test(i.title) && !/(icon|logo|flag|flagge|wappen|symbol|qsicon|disambig|signatur|unterschrift)/i.test(i.title));
     const isLead = (i) => i.leadImage || (leadName && i.title.replace(/_/g, ' ').endsWith(leadName));
     const chosen = [...items.filter(isLead).slice(0, 1), ...items.filter((i) => !isLead(i)).slice(0, 6)];
     const infos = await imageInfo(lang, chosen.map((i) => i.title));
@@ -139,7 +159,7 @@ export async function fetchArticle(title, lang = 'de') {
     }
     if (!lead && gallery.length) lead = gallery.shift(); // kein Leitbild -> erstes Artikelbild
   } catch (e) {
-    console.warn(`[wikipedia] Bilder für „${realTitle}“ nicht geladen: ${e.message}`);
+    opts.log(`[wikipedia] Bilder für „${realTitle}“ nicht geladen: ${e.message}`);
   }
 
   const articleUrl = page.fullurl || `https://${lang}.wikipedia.org/wiki/${enc(realTitle)}`;
@@ -149,14 +169,17 @@ export async function fetchArticle(title, lang = 'de') {
   const uniqueRefs = [...new Map(refs.map((u) => { try { const x = new URL(u); return [x.hostname + x.pathname, u]; } catch { return [u, null]; } })).values()].filter(Boolean).slice(0, 10);
 
   return {
-    sourceKey: `wikipedia:${lang}:${page.pageid}`,
+    id: `w${lang === 'de' ? '' : lang + '-'}${page.pageid}`,
+    sourceType: 'wikipedia',
     title: realTitle,
     teaser,
-    body: markdown,
-    truncated,
+    body: markdown + (truncated ? '\n\n*Auszug – der vollständige Artikel enthält weitere Abschnitte.*' : ''),
+    quality,
+    wikidataId: page.pageprops?.wikibase_item || null,
     imageUrl: lead?.url || null,
     imageCredit: lead ? { author: lead.author, license: lead.license, licenseUrl: lead.licenseUrl, sourceUrl: lead.sourceUrl } : null,
     gallery: gallery.slice(0, 5),
+    facts: [],
     sourceName: `Wikipedia (${lang})`,
     sourceUrl: articleUrl,
     license: 'CC BY-SA 4.0',
@@ -170,17 +193,26 @@ export async function fetchArticle(title, lang = 'de') {
   };
 }
 
-/** Findet Artikel in einer Wikipedia-Kategorie (inkl. einer Ebene Unterkategorien). */
+/**
+ * Qualitätssuche: nur Artikel mit dem Prädikat „exzellent“ oder „lesenswert“, die zum Suchbegriff passen.
+ * Diese Artikel wurden von der Wikipedia-Community in einem Review-Verfahren geprüft.
+ */
+export async function qualitySearch(term, lang = 'de', offset = 0, limit = 50) {
+  const q = `incategory:"Wikipedia:Exzellent|Wikipedia:Lesenswert" ${term}`;
+  const d = await getJson(`${api(lang)}?action=query&format=json&formatversion=2&list=search&srnamespace=0&srprop=&srinfo=totalhits&srlimit=${limit}&sroffset=${offset}&srsearch=${encodeURIComponent(q)}`);
+  return { titles: (d?.query?.search || []).map((p) => p.title), total: d?.query?.searchinfo?.totalhits || 0 };
+}
+
+/** Findet ausführliche Artikel in einer Wikipedia-Kategorie (inkl. bis zu 4 Unterkategorien). */
 export async function categoryMembers(category, lang = 'de', limit = 60) {
   const cat = category.startsWith('Kategorie:') ? category : `Kategorie:${category}`;
-  const url = (type) => `${api(lang)}?action=query&format=json&formatversion=2&list=categorymembers&cmtitle=${encodeURIComponent(cat)}&cmtype=${type}&cmnamespace=${type === 'page' ? 0 : 14}&cmlimit=${limit}`;
-  const pages = (await getJson(url('page')))?.query?.categorymembers || [];
-  const subcats = (await getJson(url('subcat')))?.query?.categorymembers || [];
+  const url = (title, type) => `${api(lang)}?action=query&format=json&formatversion=2&list=categorymembers&cmtitle=${encodeURIComponent(title)}&cmtype=${type}&cmnamespace=${type === 'page' ? 0 : 14}&cmlimit=${limit}`;
+  const pages = (await getJson(url(cat, 'page')))?.query?.categorymembers || [];
+  const subcats = (await getJson(url(cat, 'subcat')))?.query?.categorymembers || [];
   const titles = pages.map((p) => p.title);
-  // bis zu 4 zufällige Unterkategorien dazunehmen, damit der Feed abwechslungsreich bleibt
   const picked = subcats.map((c) => [Math.random(), c]).sort((a, b) => a[0] - b[0]).slice(0, 4).map((x) => x[1]);
   for (const sub of picked) {
-    const more = (await getJson(`${api(lang)}?action=query&format=json&formatversion=2&list=categorymembers&cmtitle=${encodeURIComponent(sub.title)}&cmtype=page&cmnamespace=0&cmlimit=${limit}`))?.query?.categorymembers || [];
+    const more = (await getJson(url(sub.title, 'page')))?.query?.categorymembers || [];
     titles.push(...more.map((p) => p.title));
   }
   return substantial(titles.filter((t) => !/^Liste |^Portal:/.test(t) && t !== category), lang);

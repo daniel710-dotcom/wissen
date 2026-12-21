@@ -1,6 +1,8 @@
 node_modules/
 client/node_modules/
 client/dist/
-data/
+client/public/catalog/
 tests/screenshots/
+*.zip
+vorschau.png
 .env

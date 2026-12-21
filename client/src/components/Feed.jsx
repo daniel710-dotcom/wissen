@@ -3,7 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { api } from '../lib/api.js';
 import { useApp } from '../lib/store.jsx';
 import Icon from './Icon.jsx';
-import { ImageCredit, PostImage, SourceBadge, sharePost } from './bits.jsx';
+import { ImageCredit, PostImage, QualityBadge, SourceBadge, sharePost } from './bits.jsx';
 
 const seenThisSession = new Set();
 
@@ -51,7 +51,7 @@ export default function Feed({ category = null, header = null, visible = true })
         const s = await api.get('/import/status');
         if (stop) return;
         setImportInfo(s);
-        if (s.totalImported > 0 || !s.running) await loadMore(true);
+        if (s.totalImported > 0) await loadMore(true);
       } catch { /* ignorieren */ }
     };
     tick();
@@ -116,11 +116,13 @@ export default function Feed({ category = null, header = null, visible = true })
         {state === 'empty' && (
           <div className="feed-card feed-state">
             <div className="spinner" />
-            <p className="state-title">{category ? 'Noch keine Beiträge in dieser Kategorie' : 'Dein Feed wird gerade gefüllt'}</p>
+            <p className="state-title">{category ? 'Noch keine Beiträge in dieser Kategorie' : 'Noch keine Wissensbeiträge'}</p>
             <p className="muted">
               {importInfo?.running
-                ? `Wissensbeiträge werden aus Wikipedia geladen${importInfo.current ? ` (${importInfo.current})` : ''} …`
-                : importInfo?.lastError ? `Import-Problem: ${importInfo.lastError}` : 'Starte einen Import oder erstelle einen eigenen Beitrag.'}
+                ? `Beiträge werden aus Wikipedia geladen${importInfo.current ? ` (${importInfo.current})` : ''} …`
+                : importInfo?.catalog?.offline ? 'Du bist offline und der Katalog ist noch nicht gespeichert.'
+                : importInfo?.catalog?.missing && !category ? 'Der Wissenskatalog wird gerade auf GitHub erstellt. Schau in ein paar Minuten wieder vorbei.'
+                : importInfo?.lastError ? `Import-Problem: ${importInfo.lastError}` : 'Lade Beiträge oder erstelle einen eigenen Beitrag.'}
             </p>
             {!importInfo?.running && <button className="btn" onClick={startImport}><Icon name="download" size={18} /> Beiträge importieren</button>}
           </div>
@@ -170,6 +172,8 @@ function FeedCard({ post, index, active, near, onInteract }) {
         <div className="feed-meta">
           {post.category && <span className="chip cat-chip">{post.category.icon} {post.category.name}</span>}
           <SourceBadge post={post} />
+          <QualityBadge quality={post.quality} />
+          {post.language && post.language !== 'de' && <span className="chip subtle">{post.language.toUpperCase()}</span>}
           {post.read && <span className="chip subtle"><Icon name="check" size={14} /> gelesen</span>}
         </div>
         <h2 className="feed-title" onClick={open}>{post.title}</h2>
@@ -181,7 +185,7 @@ function FeedCard({ post, index, active, near, onInteract }) {
       <div className="feed-rail">
         <button className={`rail-btn ${post.liked ? 'on like' : ''}`} onClick={() => onInteract(post, { liked: !post.liked })} aria-label="Gefällt mir">
           <Icon name="heart" size={30} fill={post.liked} />
-          <span>{post.likeCount || ''}</span>
+          <span>{post.liked ? 'Gefällt' : 'Like'}</span>
         </button>
         <button className={`rail-btn ${post.saved ? 'on save' : ''}`} onClick={() => onInteract(post, { saved: !post.saved })} aria-label="Speichern">
           <Icon name="bookmark" size={28} fill={post.saved} />

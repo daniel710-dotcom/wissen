@@ -6,9 +6,11 @@ import Icon from './Icon.jsx';
 export const toastEvent = (text, kind) => window.dispatchEvent(new CustomEvent('wissen-toast', { detail: { text, kind } }));
 
 export async function sharePost(post) {
-  const url = `${location.origin}/beitrag/${post.id}`;
+  // Eigene Beiträge liegen nur auf diesem Gerät -> Text statt Link teilen
+  const url = post.sourceType === 'own' || post.isLocal ? (post.sourceUrl || undefined) : `${location.origin}${location.pathname}#/beitrag/${encodeURIComponent(post.id)}`;
   try {
     if (navigator.share) await navigator.share({ title: post.title, text: post.teaser, url });
+    else if (!url) { await navigator.clipboard.writeText(`${post.title}\n\n${post.teaser}`); toastEvent('Text kopiert'); }
     else { await navigator.clipboard.writeText(url); toastEvent('Link kopiert'); }
   } catch { /* abgebrochen */ }
 }
@@ -41,9 +43,22 @@ export function ImageCredit({ credit, compact = false }) {
   );
 }
 
-export function SourceBadge({ post }) {
+const SOURCE_SHORT = { wikipedia: 'Wikipedia', 'nasa-apod': 'NASA', nasa: 'NASA', idw: 'Forschung · idw' };
+
+export function SourceBadge({ post, long = false }) {
   if (post.sourceType === 'own') return <span className="chip subtle"><Icon name="feather" size={13} /> {post.author?.name || 'Eigener Beitrag'}</span>;
-  return <span className="chip subtle"><Icon name="globe" size={13} /> {post.sourceName}</span>;
+  const icon = post.sourceType === 'idw' ? 'flask' : post.sourceType?.startsWith('nasa') ? 'rocket' : 'globe';
+  return <span className="chip subtle"><Icon name={icon} size={13} /> {long ? post.sourceName : SOURCE_SHORT[post.sourceType] || post.sourceName}</span>;
+}
+
+/** Prädikat der Wikipedia-Community: in einem Review-Verfahren geprüfte Artikel */
+export function QualityBadge({ quality }) {
+  if (!quality) return null;
+  return (
+    <span className={`chip quality ${quality}`} title={quality === 'exzellent' ? 'Von der Wikipedia-Community als „exzellent“ ausgezeichnet' : 'Von der Wikipedia-Community als „lesenswert“ ausgezeichnet'}>
+      <Icon name="star" size={13} fill /> {quality}
+    </span>
+  );
 }
 
 /** Kachel für Listen (Gespeichert, Kategorien, Verwandte Beiträge) */

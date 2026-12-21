@@ -4,7 +4,7 @@ import { api } from '../lib/api.js';
 import { useApp } from '../lib/store.jsx';
 import { parseBlocks, renderBlock, readingMinutes } from '../lib/markdown.jsx';
 import Icon from '../components/Icon.jsx';
-import { ImageCredit, PostImage, PostTile, SourceBadge, sharePost } from '../components/bits.jsx';
+import { ImageCredit, PostImage, PostTile, QualityBadge, SourceBadge, sharePost } from '../components/bits.jsx';
 
 export default function Detail({ overlay = false }) {
   const { id } = useParams();
@@ -70,7 +70,7 @@ export default function Detail({ overlay = false }) {
         </div>
       </div>
 
-      {error && <div className="detail-error"><p className="state-title">{error}</p><button className="btn" onClick={close}>Zurück</button></div>}
+      {error && <div className="detail-error"><p className="state-title">{error}</p><p className="muted">Vielleicht wurde der Beitrag entfernt, oder du bist offline.</p><button className="btn" onClick={close}>Zurück</button></div>}
       {!post && !error && <div className="detail-loading"><div className="spinner" /></div>}
 
       {post && (
@@ -82,7 +82,8 @@ export default function Detail({ overlay = false }) {
           <article className="article">
             <div className="feed-meta">
               {post.category && <Link to={`/kategorie/${post.category.slug}`} className="chip cat-chip" style={{ '--cat': post.category.color }}>{post.category.icon} {post.category.name}</Link>}
-              <SourceBadge post={post} />
+              <SourceBadge post={post} long />
+              <QualityBadge quality={post.quality} />
               <span className="chip subtle"><Icon name="book" size={13} /> {readingMinutes(post.teaser + ' ' + post.body)} Min.</span>
               {post.language !== 'de' && <span className="chip subtle">{post.language.toUpperCase()}</span>}
             </div>
@@ -93,8 +94,27 @@ export default function Detail({ overlay = false }) {
             {post.facts?.length > 0 && (
               <aside className="facts">
                 <h4><Icon name="sparkle" size={16} /> Auf einen Blick</h4>
-                <ul>{post.facts.map((f, i) => <li key={i}>{f}</li>)}</ul>
+                <ul>
+                  {post.facts.map((f, i) => (
+                    <li key={i}>
+                      {f.k && <span className="fact-k">{f.k}</span>}
+                      <span className="fact-v">{f.v}</span>
+                      {f.ref && <a className="fact-ref" href={f.ref.url} target="_blank" rel="noopener noreferrer" title="Beleg">Beleg: {f.ref.label}</a>}
+                    </li>
+                  ))}
+                </ul>
+                {post.factsSource && <p className="facts-src">Fakten mit eigenem Beleg aus <a href={post.factsSource.url} target="_blank" rel="noopener noreferrer">{post.factsSource.label}</a></p>}
               </aside>
+            )}
+
+            {post.quality && (
+              <p className="quality-note"><Icon name="star" size={15} fill /> Dieser Artikel wurde von der Wikipedia-Community in einem Review-Verfahren geprüft und als <strong>„{post.quality}“</strong> ausgezeichnet.</p>
+            )}
+            {post.sourceType === 'idw' && (
+              <div className="press-note">
+                <p><strong>Pressemitteilung</strong> einer Forschungseinrichtung. Hier steht nur die Kurzfassung. Die vollständige Meldung mit Ansprechpartner:innen und Originalstudie findest du beim idw.</p>
+                <a className="btn primary small" href={post.sourceUrl} target="_blank" rel="noopener noreferrer">Ganze Meldung lesen <Icon name="external" size={14} /></a>
+              </div>
             )}
 
             <div className="prose">{content}</div>
@@ -127,13 +147,13 @@ export default function Detail({ overlay = false }) {
 
           <div className="detail-actions">
             <button className={`act ${post.liked ? 'on like' : ''}`} onClick={() => interact(post, { liked: !post.liked })}>
-              <Icon name="heart" size={22} fill={post.liked} /> <span>{post.liked ? 'Gefällt dir' : 'Gefällt mir'}</span>
+              <Icon name="heart" size={22} fill={post.liked} /> <span>{post.liked ? 'Gefällt' : 'Like'}</span>
             </button>
             <button className={`act ${post.saved ? 'on save' : ''}`} onClick={() => interact(post, { saved: !post.saved })}>
               <Icon name="bookmark" size={21} fill={post.saved} /> <span>{post.saved ? 'Gemerkt' : 'Merken'}</span>
             </button>
             <button className={`act ${post.read ? 'on read' : ''}`} onClick={() => { markedRead.current = true; interact(post, { read: !post.read }); }}>
-              <Icon name="check" size={21} stroke={2.2} /> <span>{post.read ? 'Gelesen' : 'Als gelesen'}</span>
+              <Icon name="check" size={21} stroke={2.2} /> <span>Gelesen</span>
             </button>
           </div>
         </>
@@ -157,22 +177,23 @@ function LicenseNote({ post }) {
     return (
       <div className="license">
         <Icon name="feather" size={18} />
-        <p>Eigener Beitrag von <strong>{post.author?.name || 'unbekannt'}</strong>, erstellt am {new Date(post.createdAt + 'Z').toLocaleDateString('de-DE')}
-          {post.updatedAt !== post.createdAt && <>, zuletzt bearbeitet am {new Date(post.updatedAt + 'Z').toLocaleDateString('de-DE')}</>}.</p>
+        <p>Eigener Beitrag von <strong>{post.author?.name || 'unbekannt'}</strong>, erstellt am {new Date(post.createdAt).toLocaleDateString('de-DE')}
+          {post.updatedAt !== post.createdAt && <>, zuletzt bearbeitet am {new Date(post.updatedAt).toLocaleDateString('de-DE')}</>}. Gespeichert nur auf diesem Gerät.</p>
       </div>
     );
   }
+  const lic = post.licenseUrl ? <a href={post.licenseUrl} target="_blank" rel="noopener noreferrer">{post.license}</a> : post.license;
+  const text = {
+    wikipedia: <>Text aus <a href={post.sourceUrl} target="_blank" rel="noopener noreferrer">{post.sourceName}</a>, verfasst von den Wikipedia-Autor:innen. Lizenz: {lic}. Originaltext unverändert übernommen, gekürzt um Literatur- und Linklisten. Bilder mit jeweils angegebener Lizenz.</>,
+    'nasa-apod': <>Bild und Erklärung von der <a href={post.sourceUrl} target="_blank" rel="noopener noreferrer">NASA Astronomy Picture of the Day</a> (Originaltext, Englisch). {lic}. Übernommen werden nur gemeinfreie NASA-Bilder.</>,
+    nasa: <>Bild und Beschreibung aus der <a href={post.sourceUrl} target="_blank" rel="noopener noreferrer">NASA Image and Video Library</a> (Originaltext, Englisch). {lic}.</>,
+    idw: <>Kurzfassung der Pressemitteilung, veröffentlicht über den <a href={post.sourceUrl} target="_blank" rel="noopener noreferrer">Informationsdienst Wissenschaft (idw)</a>. Rechte bei der jeweiligen Einrichtung. Pressemitteilungen stellen Ergebnisse aus Sicht der Einrichtung dar.</>,
+  }[post.sourceType] || <>Quelle: <a href={post.sourceUrl} target="_blank" rel="noopener noreferrer">{post.sourceName}</a>. {lic}</>;
   return (
     <div className="license">
-      <Icon name="globe" size={18} />
-      <p>
-        Text aus <a href={post.sourceUrl} target="_blank" rel="noopener noreferrer">{post.sourceName}</a>
-        {post.sourceType === 'wikipedia' && <> – verfasst von den Wikipedia-Autor:innen</>}.
-        Lizenz: {post.licenseUrl ? <a href={post.licenseUrl} target="_blank" rel="noopener noreferrer">{post.license}</a> : post.license}.
-        {post.sourceType === 'wikipedia' && ' Originaltext unverändert übernommen, gekürzt um Literatur- und Linklisten.'}
-        {' '}Bilder mit jeweils angegebener Lizenz.
-      </p>
-      <a className="btn ghost small" href={post.sourceUrl} target="_blank" rel="noopener noreferrer">Original öffnen <Icon name="external" size={14} /></a>
+      <Icon name={post.sourceType === 'idw' ? 'flask' : post.sourceType?.startsWith('nasa') ? 'rocket' : 'globe'} size={18} />
+      <p>{text}</p>
+      {post.sourceUrl && <a className="btn ghost small" href={post.sourceUrl} target="_blank" rel="noopener noreferrer">Original öffnen <Icon name="external" size={14} /></a>}
     </div>
   );
 }

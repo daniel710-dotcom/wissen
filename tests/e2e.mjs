@@ -1,12 +1,13 @@
 // End-to-End-Test: bedient die App wie ein Mensch auf dem Smartphone.
-// Aufruf: node tests/e2e.mjs [http://localhost:3001] [screenshot-ordner]
+// Aufruf: npm run build && npm run preview, dann: node tests/e2e.mjs [http://localhost:4173] [screenshot-ordner]
 import { createRequire } from 'node:module';
 // Playwright: lokal (npm i -D playwright) oder global installiert (NODE_PATH)
 const { chromium, devices } = createRequire(import.meta.url)('playwright');
 import fs from 'node:fs';
 import path from 'node:path';
 
-const BASE = process.argv[2] || 'http://localhost:3001';
+const BASE = (process.argv[2] || 'http://localhost:4173').replace(/\/$/, '');
+const R = (route) => `${BASE}/#${route}`;
 const OUT = process.argv[3] || 'tests/screenshots';
 fs.mkdirSync(OUT, { recursive: true });
 
@@ -22,13 +23,13 @@ const ok = (cond, msg) => { if (!cond) throw new Error('FEHLGESCHLAGEN: ' + msg)
 const name = 'Test' + Date.now().toString(36).slice(-4);
 
 await page.goto(BASE);
-await page.getByPlaceholder('Dein Name').fill(name);
+await page.getByPlaceholder('Wie heißt du?').fill(name);
 await shot('01-willkommen');
-await page.getByRole('button', { name: 'Neues Profil anlegen' }).click();
+await page.getByRole('button', { name: "Los geht's", exact: true }).click();
 await page.getByText('Was interessiert dich?').waitFor();
 for (const c of ['Weltraum', 'Psychologie', 'Kuriose Fakten']) await page.locator('.interest', { hasText: c }).click();
 await shot('02-interessen');
-await page.getByRole('button', { name: /Los geht/ }).click();
+await page.getByRole('button', { name: /Los geht's \(3\)/ }).click();
 
 // Feed
 await page.locator('.feed-card[data-index="0"] .feed-title').waitFor({ timeout: 20000 });
@@ -94,11 +95,7 @@ ok(await page.locator('.tile').count() === 1, 'Gespeicherter Beitrag erscheint u
 // Eigenen Beitrag erstellen (mit Bild)
 await page.getByRole('link', { name: 'Eigene' }).click();
 await page.getByRole('link', { name: /Beitrag erstellen|Neu/ }).first().click();
-const img = path.resolve(OUT, '_upload.png');
-const { default: sharp } = await import('sharp');
-await sharp({ create: { width: 1200, height: 1600, channels: 3, background: '#2a3d7a' } })
-  .composite([{ input: Buffer.from('<svg width="1200" height="1600"><circle cx="600" cy="700" r="380" fill="#f5c542"/><circle cx="600" cy="700" r="260" fill="#ff8a3d"/></svg>'), top: 0, left: 0 }])
-  .png().toFile(img);
+const img = path.resolve(path.dirname(new URL(import.meta.url).pathname), 'fixtures/sonne.png');
 await page.locator('input[type=file]').setInputFiles(img);
 await page.getByPlaceholder('Was passiert, wenn …?').fill('Warum die Sonne nicht einfach verbrennt');
 await page.getByPlaceholder(/Ein bis zwei Sätze/).fill('Die Sonne „brennt“ gar nicht – sie verschmilzt Wasserstoff zu Helium. Ein Test-Beitrag aus dem automatischen Test.');
@@ -123,19 +120,26 @@ await page.locator('.article-title', { hasText: '(bearbeitet)' }).waitFor();
 ok(true, 'Beitrag bearbeitet');
 
 // Neu laden -> dauerhaft gespeichert?
-await page.goto(BASE + '/meine');
+await page.reload();
+await page.goto(R('/meine'));
 await page.locator('.tile', { hasText: '(bearbeitet)' }).waitFor();
 await shot('13-eigene');
-ok(true, 'Beitrag ist nach Neuladen noch da (dauerhaft gespeichert)');
+ok(true, 'Beitrag ist nach Neuladen noch da (dauerhaft im Browser gespeichert)');
+ok(await page.locator('.tile img').count() >= 1, 'Hochgeladenes Bild ist nach Neuladen noch da');
 
 // Profil & Hell-Modus
 await page.getByRole('link', { name: 'Profil' }).click();
 await page.locator('.stats').waitFor();
 await shot('14-profil');
+const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Sicherung speichern' }).click()]);
+const backup = JSON.parse(fs.readFileSync(await download.path(), 'utf8'));
+ok(backup.app === 'WISSEN' && backup.posts.length === 1 && backup.posts[0].imageData?.startsWith('data:image'), 'Sicherung enthält eigenen Beitrag samt Bild');
+await page.locator('#quellen').scrollIntoViewIfNeeded();
+await shot('14b-quellen');
 await page.getByRole('button', { name: 'Hell' }).click();
 await page.waitForTimeout(300);
 await shot('15-profil-hell');
-await page.goto(BASE + '/kategorien');
+await page.goto(R('/kategorien'));
 await page.locator('.cat-tile').first().waitFor();
 await shot('16-kategorien-hell');
 await page.getByRole('link', { name: 'Gespeichert' }).click();
@@ -143,11 +147,11 @@ await page.locator('.tile').first().click();
 await page.locator('.article-title').waitFor();
 await page.waitForTimeout(800);
 await shot('17-detail-hell');
-await page.goto(BASE + '/profil');
+await page.goto(R('/profil'));
 await page.getByRole('button', { name: 'Dunkel' }).click();
 
 // Löschen
-await page.goto(BASE + '/meine');
+await page.goto(R('/meine'));
 page.once('dialog', (d) => d.accept());
 await page.locator('.tile', { hasText: '(bearbeitet)' }).getByLabel('Löschen').click();
 await page.waitForTimeout(600);
@@ -157,12 +161,13 @@ ok(await page.locator('.tile', { hasText: '(bearbeitet)' }).count() === 0, 'Beit
 const desk = await browser.newContext({ viewport: { width: 1280, height: 800 } });
 const dp = await desk.newPage();
 await dp.goto(BASE);
-await dp.getByText(name).click();
+await dp.getByPlaceholder('Wie heißt du?').fill('Desktop');
+await dp.getByRole('button', { name: "Los geht's", exact: true }).click();
+await dp.getByRole('button', { name: 'Überspringen' }).click();
 await dp.locator('.feed-card[data-index="0"] .feed-title').waitFor();
 await dp.waitForTimeout(1200);
 await dp.screenshot({ path: path.join(OUT, '18-desktop.png') });
 
-fs.rmSync(img, { force: true });
 ok(errors.length === 0, `Keine JavaScript-Fehler${errors.length ? ': ' + errors.join(' | ') : ''}`);
 await browser.close();
 console.log('\nAlle Tests bestanden.');

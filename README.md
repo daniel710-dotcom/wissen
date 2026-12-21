@@ -1,100 +1,83 @@
 # WISSEN – Social Media, aber zum Lernen
 
 Ein vertikaler Wissensfeed im Stil von TikTok/Instagram – mit echten Inhalten aus nachvollziehbaren Quellen
-statt Unterhaltung. Läuft komplett eigenständig: **keine KI, keine kostenpflichtigen Dienste, kein Konto nötig.**
+statt Unterhaltung. **Keine KI, kein Server, kein Konto, keine Kosten.** Die App läuft als Web-App auf
+GitHub Pages und lässt sich auf dem Handy wie eine normale App installieren.
 
-## Schnellstart (lokal)
+## So funktioniert es
 
-Voraussetzung: **Node.js 22.13 oder neuer** (https://nodejs.org).
-
-```bash
-npm install          # installiert Server- und Frontend-Abhängigkeiten
-npm run build        # baut das Frontend
-npm start            # startet die App auf http://localhost:3001
+```
+GitHub Action (täglich)                     GitHub Pages                     Dein Handy
+┌──────────────────────────┐               ┌──────────────┐                 ┌──────────────────────────┐
+│ catalog/build.mjs        │  Katalog-     │ App +        │  lädt           │ Feed, Suche, Detail      │
+│  Wikipedia (geprüfte     │──JSON-Dateien▶│ Wissens-     │────────────────▶│ Likes, Gespeichert,      │
+│  Artikel) + Wikidata +   │               │ katalog      │                 │ eigene Beiträge          │
+│  NASA + idw              │               └──────────────┘                 │ → im Browser (IndexedDB) │
+└──────────────────────────┘                                                └──────────────────────────┘
 ```
 
-Beim ersten Start legt die App die Datenbank in `data/` an und lädt automatisch rund 36 Wissensbeiträge aus
-Wikipedia (je 3 pro Kategorie). Das dauert ein bis zwei Minuten. Der Feed füllt sich, während du schon scrollst.
+* **Wissenskatalog** – für alle gleich. Eine GitHub Action holt jeden Tag neue Beiträge und veröffentlicht sie.
+  Beim ersten Lauf rund 25 pro Kategorie (~300), danach täglich 5 pro Kategorie dazu (~60 pro Tag) plus
+  NASA-Bilder und aktuelle Forschungsmeldungen.
+* **Persönliches** – Likes, Gespeichertes, Interessen, eigene Kategorien und eigene Beiträge (mit Bildern)
+  liegen im Browser des jeweiligen Geräts. Unter *Profil → Sicherung* lässt sich alles exportieren und auf
+  einem anderen Gerät wiederherstellen.
+* **Offline** – einmal geladene Beiträge und Bilder funktionieren auch ohne Netz.
 
-**Entwicklungsmodus** mit Live-Reload: `npm run dev` und dann http://localhost:5173 öffnen.
+## Quellen – und wie Fehler vermieden werden
 
-**Auf dem Handy testen:** Handy und Computer im selben WLAN, dann `http://<IP-deines-Computers>:3001` öffnen.
-Über „Zum Home-Bildschirm hinzufügen“ startet die App im Vollbild wie eine normale App.
+| Quelle | Was | Qualitätssicherung |
+|---|---|---|
+| **Wikipedia (de)** | Originaltext (CC BY-SA 4.0), Bilder von Wikimedia Commons | Bevorzugt Artikel mit dem Prädikat **„exzellent“ / „lesenswert“** – von der Community in einem Review-Verfahren geprüft (Abzeichen im Beitrag). Kurze Stubs (< 15 kB) werden ausgefiltert. Jeder Beitrag verlinkt die im Artikel zitierten Originalquellen. |
+| **Wikidata** | Fakten-Box „Auf einen Blick“ (Entdeckung, Masse, Einwohner …) | Nur Angaben mit **eigenem Beleg** – Daten, die bloß aus Wikipedia kopiert wurden, fallen weg. Jeder Fakt verlinkt seinen Beleg. |
+| **NASA** | Astronomy Picture of the Day, NASA-Bildarchiv | Nur gemeinfreie NASA-Bilder; Texte auf Englisch (EN-Kennzeichnung). |
+| **idw** | Pressemitteilungen deutscher Hochschulen & Institute | Nur Überschrift + Kurzfassung mit Link zur vollständigen Meldung; als „Pressemitteilung“ gekennzeichnet; nach 60 Tagen entfernt. |
 
-## Funktionen
+Nichts davon wird umgeschrieben oder von einer KI erzeugt.
 
-| Bereich | Was geht |
-|---|---|
-| **Entdecken** | Vertikaler Vollbild-Feed, Wischen, Doppeltipp = Like, Merken, Teilen, Pfeiltasten am Desktop |
-| **Detailansicht** | Großes Bild, Abschnitte, Bildergalerie mit Bildunterschriften, Kurzfakten, Quellenliste, Lizenzhinweis, verwandte Beiträge |
-| **Kategorien** | 12 Startkategorien, Suche, Feed pro Kategorie; Kategorien anlegen/bearbeiten/ausblenden/löschen (Profil) |
-| **Gespeichert** | Gemerkte und gelikte Beiträge |
-| **Eigene Beiträge** | Erstellen, Bearbeiten, Löschen mit Bild-Upload, Formatierung, Kurzfakten und Quellen; Wikipedia-Artikel per Titel/Link übernehmen |
-| **Profil** | Mehrere Profile (für Freunde), Interessen, Dunkel/Hell/System, Statistik, Wissensquellen & Import-Steuerung |
-| **Personalisierung** | Feed nach Interessen + Likes sortiert; gesehene/gelesene Beiträge rutschen nach hinten; max. 2× dieselbe Kategorie in Folge |
+## Einrichten auf GitHub (einmalig)
 
-## Woher kommt das Wissen?
+1. **Settings → Pages → Build and deployment → Source: „GitHub Actions“** auswählen.
+2. Optional, für mehr NASA-Inhalte: kostenlosen Schlüssel auf https://api.nasa.gov holen und unter
+   **Settings → Secrets and variables → Actions** als `NASA_API_KEY` speichern (sonst wird `DEMO_KEY` genutzt).
+3. **Actions → „Katalog & App“ → Run workflow**. Der erste Lauf dauert 15–40 Minuten.
+   Danach ist die App unter `https://<dein-name>.github.io/<repo>/` erreichbar und aktualisiert sich täglich.
 
-* **Wikipedia (Deutsch)** – Texte werden im Original übernommen (Lizenz CC BY-SA 4.0), nur Literatur-/Linklisten
-  werden weggelassen und lange Artikel gekürzt (als Auszug gekennzeichnet). Teaser = Original-Einleitung.
-  Jeder Beitrag verlinkt den Artikel, die Versionsgeschichte (Autor:innen) und die im Artikel zitierten Quellen.
-* **Bilder** von Wikimedia Commons mit Urheber, Lizenz und Link – im Feed und in der Detailansicht.
-* **NASA APOD** (optional, im Profil einschalten) – nur gemeinfreie NASA-Bilder, Texte auf Englisch.
-* **Eigene Beiträge** – mit eigenen Quellenangaben.
+**Aufs Handy:** Adresse im Browser öffnen → *Teilen → Zum Home-Bildschirm* (iPhone) bzw. *Menü → App installieren* (Android).
 
-Es gibt **keine** KI-Zusammenfassungen und keine generierten Texte. Welche Artikel importiert werden, steuerst du
-pro Kategorie im Profil: über Wikipedia-Kategorien (automatische Entdeckung ausführlicher Artikel ≥ 15 kB) und
-über feste Artikeltitel. Gelöschte Importe werden nicht erneut geholt.
+## Lokal entwickeln
+
+```bash
+npm install                      # Abhängigkeiten
+CATALOG_INITIAL=3 npm run catalog   # kleiner Test-Katalog nach client/public/catalog
+npm run dev                      # http://localhost:5173
+npm run build && npm run preview # Produktions-Build auf http://localhost:4173
+npm test                         # Browser-Test aller Hauptfunktionen (braucht Playwright)
+```
 
 ## Technik
 
 | Teil | Wahl | Warum |
 |---|---|---|
-| Frontend | React 19 + Vite, eigenes CSS | schnell, verbreitet, gut wartbar; keine UI-Bibliothek nötig |
-| Scrollen | CSS Scroll-Snap + IntersectionObserver | nativ flüssig auf allen Handys, kein Ruckeln |
-| Backend | Node.js + Express | ein einziger Prozess liefert API und App aus |
-| Datenbank | SQLite (in Node eingebaut, `node:sqlite`) | eine Datei, kein DB-Server, versionierte Migrationen |
-| Bilder | Upload → `sharp` → WebP (max. 1440 px) in `data/uploads/` | klein & schnell; Wikimedia-Bilder werden direkt von Wikimedia geladen |
-| Quellen | Adapter in `server/sources/` | neue Quellen = neue Datei mit gleichem Rückgabeformat |
+| App | React 19 + Vite, eigenes CSS, PWA (Service Worker) | schnell, installierbar, offline nutzbar |
+| Scrollen | CSS Scroll-Snap + IntersectionObserver | nativ flüssig auf allen Handys |
+| Speicher | IndexedDB im Browser | dauerhaft, kein Server nötig, Bilder als Blob |
+| Katalog | statische JSON-Dateien (`index.json` + `posts/<id>.json`) | blitzschnell über GitHub Pages / CDN |
+| Katalog-Builder | Node-Skript in einer GitHub Action, Branch `katalog` | kostenlos, täglich, Historie von `main` bleibt schlank |
+| Quellen | `shared/wikipedia.js`, `shared/wikidata.js`, `catalog/sources/` | neue Quelle = neue Datei mit gleichem Format |
 
 ```
-server/
-  index.js            Start, statische Auslieferung
-  api.js              REST-API (Feed, Beiträge, Profile, Kategorien, Import)
-  db.js               Schema, Migrationen, Einstellungen
-  importer.js         Auto-Import (Erststart, alle 6 h, wenn neue Beiträge knapp werden)
-  sources/wikipedia.js, sources/nasa.js
-client/src/
-  components/Feed.jsx Der vertikale Feed
-  pages/…             Detail, Kategorien, Gespeichert, Eigene, Editor, Profil, Willkommen
-tests/e2e.mjs         Browser-Test aller Hauptfunktionen
+shared/categories.js   Kategorien, Suchbegriffe, Startartikel (hier Inhalte steuern)
+shared/wikipedia.js    Wikipedia-Abruf (Browser + Node)
+shared/wikidata.js     Belegte Fakten
+catalog/build.mjs      Katalog-Builder;  catalog/sources/  NASA, idw
+client/src/lib/local/  Datenschicht im Browser (Feed-Ranking, Speicher, Import)
+client/src/            Oberfläche
+.github/workflows/     Tägliche Aktualisierung + Veröffentlichung
 ```
 
-## Online stellen
+## Grenzen (Version 0.2)
 
-Alles, was dauerhaft ist, liegt in **`data/`** (Datenbank + hochgeladene Bilder). Sichern = diesen Ordner kopieren.
-
-* **Docker** (z. B. auf einem kleinen VPS, Raspberry Pi, Synology):
-  `docker build -t wissen . && docker run -d -p 3001:3001 -v wissen-data:/app/data -e APP_PASSWORD=geheim wissen`
-* **Render / Railway / Fly.io**: Dockerfile verwenden und ein persistentes Volume auf `/app/data` hängen.
-* Nicht geeignet: rein serverlose Hosts wie Vercel/Netlify (dort gibt es kein dauerhaftes Dateisystem für SQLite).
-
-### Umgebungsvariablen
-
-| Variable | Bedeutung |
-|---|---|
-| `PORT` | Port (Standard 3001) |
-| `DATA_DIR` | Ort für Datenbank und Bilder (Standard `./data`) |
-| `APP_PASSWORD` | Wenn gesetzt, fragt die App einmalig nach diesem Passwort – empfohlen, sobald sie online ist |
-| `WIKI_USER_AGENT` | Eigene Kennung für Wikimedia, idealerweise mit Kontakt-E-Mail (Wikimedia bittet darum) |
-| `NO_IMPORT=1` | Automatischen Import beim Start abschalten |
-
-Hinter einem Firmen-Proxy braucht Node `NODE_USE_ENV_PROXY=1`, damit `fetch` den Proxy nutzt.
-
-## Hinweise & bekannte Grenzen (Version 0.1)
-
-* Profile haben kein eigenes Passwort – gedacht für dich und ein paar Freunde. Schutz nach außen über `APP_PASSWORD`.
-  Eigene Beiträge kann nur ihr:e Autor:in bearbeiten/löschen; importierte Beiträge darf jedes Profil entfernen.
-* Wikimedia begrenzt die Anzahl der Anfragen pro IP. Der Importer wartet dann automatisch und versucht es erneut.
-* Noch **nicht umgesetzt**: Kommentare, Benachrichtigungen, Offline-Modus, weitere Quellen
-  (NASA Image Library, „Schon gewusst?“), Volltextsuche im Detailtext (die Suche durchsucht Titel und Teaser).
+* Persönliche Daten sind pro Gerät. Freunde sehen deine eigenen Beiträge nicht (dafür bräuchte es einen Server).
+* Löscht man die Browserdaten, sind Likes und eigene Beiträge weg → regelmäßig *Sicherung speichern*.
+* Noch nicht umgesetzt: Kommentare, Benachrichtigungen, Volltextsuche im Detailtext.

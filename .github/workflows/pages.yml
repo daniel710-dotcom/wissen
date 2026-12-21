@@ -1,0 +1,85 @@
+# Baut den Wissenskatalog (täglich neue Beiträge) und veröffentlicht die App auf GitHub Pages.
+#
+# Der Katalog liegt im eigenen Branch „katalog“ (nur ein einziger Commit, der jedes Mal ersetzt
+# wird). So wächst die Git-Historie von main nicht mit jedem Tag.
+name: Katalog & App
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '23 4 * * *'   # täglich ca. 05:23 / 06:23 Uhr deutscher Zeit
+  workflow_dispatch:
+    inputs:
+      per_category:
+        description: 'Neue Wikipedia-Beiträge pro Kategorie'
+        default: '5'
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Bisherigen Katalog holen
+        run: |
+          mkdir -p client/public/catalog
+          if git ls-remote --exit-code --heads origin katalog >/dev/null; then
+            git fetch --depth=1 origin katalog
+            git --work-tree=client/public/catalog checkout FETCH_HEAD -- .
+            git reset -q
+          fi
+          ls client/public/catalog | head
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Katalog aktualisieren
+        env:
+          NASA_API_KEY: ${{ secrets.NASA_API_KEY }}
+          CATALOG_PER_RUN: ${{ github.event.inputs.per_category || '5' }}
+          CATALOG_MAX_MINUTES: '60'
+        # Bei einem Push nur, wenn der Katalog noch (fast) leer ist – sonst einfach neu veröffentlichen
+        run: node catalog/build.mjs ${{ github.event_name == 'push' && '--if-small' || '' }}
+
+      - name: Katalog speichern (Branch „katalog“)
+        run: |
+          cd client/public/catalog
+          rm -rf .git
+          git init -q -b katalog
+          git add -A
+          git -c user.name="WISSEN Katalog-Bot" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -q -m "Katalog vom $(date -u +%Y-%m-%d)"
+          git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" katalog
+          rm -rf .git
+
+      - name: App bauen
+        run: |
+          npm --prefix client ci
+          npm --prefix client run build
+          rm -f client/dist/catalog/_state.json
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: client/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

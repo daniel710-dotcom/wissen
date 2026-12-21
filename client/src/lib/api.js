@@ -1,19 +1,15 @@
+// Alle Daten-Anfragen der Oberfläche laufen über die lokale „API“ im Browser (lib/local/backend.js).
+import { handle } from './local/backend.js';
+
 async function request(method, url, body) {
-  const opts = { method, credentials: 'same-origin', headers: {} };
-  if (body instanceof FormData) opts.body = body;
-  else if (body !== undefined) {
-    opts.headers['Content-Type'] = 'application/json';
-    opts.body = JSON.stringify(body);
-  }
-  const res = await fetch('/api' + url, opts);
-  let data = null;
-  try { data = await res.json(); } catch { /* leere Antwort */ }
-  if (!res.ok) {
-    const err = new Error(data?.error || `Fehler ${res.status}`);
-    err.status = res.status;
+  try {
+    return await handle(method, url, body);
+  } catch (e) {
+    const err = new Error(e.message || 'Unbekannter Fehler');
+    err.status = e.status || 500;
+    if (err.status >= 500) console.error(e);
     throw err;
   }
-  return data;
 }
 
 export const api = {

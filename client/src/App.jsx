@@ -3,7 +3,7 @@ import { AppProvider, useApp } from './lib/store.jsx';
 import Feed from './components/Feed.jsx';
 import { TabBar, Toast } from './components/bits.jsx';
 import Detail from './pages/Detail.jsx';
-import Welcome, { Logo, PasswordGate } from './pages/Welcome.jsx';
+import Welcome, { Logo } from './pages/Welcome.jsx';
 import Categories, { CategoryFeed } from './pages/Categories.jsx';
 import Saved from './pages/Saved.jsx';
 import Mine from './pages/Mine.jsx';
@@ -24,7 +24,6 @@ function Shell() {
   const location = useLocation();
 
   if (!me) return <div className="boot"><Logo /></div>;
-  if (!me.authed) return <PasswordGate />;
   if (!me.user) return <Welcome />;
 
   // Detailansicht als Overlay über der vorherigen Seite (Feed bleibt an seiner Position)
