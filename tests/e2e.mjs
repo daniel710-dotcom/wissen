@@ -70,6 +70,26 @@ await page.getByLabel('Zurück').first().click();
 await page.waitForTimeout(400);
 ok(await page.locator('.feed-card[data-index="1"].is-active').count() === 1, 'Zurück zum Feed an derselben Stelle');
 
+// „Kurz gesagt“ bei einem Wikipedia-Beitrag
+const wikiId = await page.evaluate(async () => {
+  const idx = await (await fetch('catalog/index.json')).json();
+  for (const p of idx.posts.filter((x) => x.sourceType === 'wikipedia').slice(0, 15)) {
+    const d = await (await fetch(`catalog/posts/${p.id}.json`)).json();
+    if (/^## /m.test(d.body)) return p.id;
+  }
+  return null;
+});
+await page.goto(R(`/beitrag/${wikiId}`));
+await page.locator('.summary').waitFor();
+await page.waitForTimeout(700);
+await page.locator('.summary').screenshot({ path: path.join(OUT, '07b-kurz-gesagt.png') });
+ok(await page.locator('.summary .lead').count() === 1, 'Wikipedia-Beitrag zeigt „Kurz gesagt“');
+await page.getByRole('button', { name: /Ganzen Artikel lesen/ }).click();
+await page.waitForTimeout(1200);
+ok(await page.locator('#ganzer-artikel').evaluate((el) => { const r = el.getBoundingClientRect(); return r.top >= 0 && r.top < innerHeight / 2; }), '„Ganzen Artikel lesen“ springt zum Artikel');
+await page.goto(BASE);
+await page.locator('.feed-card').first().waitFor();
+
 // Kategorien
 await page.getByRole('link', { name: 'Kategorien' }).click();
 await page.locator('.cat-tile').first().waitFor();

@@ -46,7 +46,13 @@ export default function Detail({ overlay = false }) {
     return () => window.removeEventListener('keydown', onKey);
   });
 
-  const blocks = post ? parseBlocks(post.body) : [];
+  const allBlocks = post ? parseBlocks(post.body) : [];
+  // „Kurz gesagt“: Bei Wikipedia ist die Einleitung (alles vor der ersten Zwischenüberschrift) von den
+  // Autor:innen als Zusammenfassung des ganzen Artikels geschrieben. Sie steht oben im Kasten, der Rest darunter.
+  const firstHeading = allBlocks.findIndex((b) => b.type === 'h2' || b.type === 'h3');
+  const hasSummary = post?.sourceType === 'wikipedia' && firstHeading >= 0;
+  const introBlocks = hasSummary ? allBlocks.slice(0, firstHeading) : [];
+  const blocks = hasSummary ? allBlocks.slice(firstHeading) : allBlocks;
   // Galeriebilder zwischen die Abschnitte verteilen
   const content = [];
   let h2 = 0;
@@ -89,22 +95,50 @@ export default function Detail({ overlay = false }) {
             </div>
             <h1 className="article-title">{post.title}</h1>
             <ImageCredit credit={post.imageCredit} />
-            <p className="lead">{post.teaser}</p>
-
-            {post.facts?.length > 0 && (
-              <aside className="facts">
-                <h4><Icon name="sparkle" size={16} /> Auf einen Blick</h4>
+            {hasSummary ? (
+              <section className="summary">
+                <h4><Icon name="sparkle" size={16} /> Kurz gesagt</h4>
+                <p className="lead">{post.teaser}</p>
+                {introBlocks.length > 0 && <div className="prose">{introBlocks.map((b, i) => renderBlock(b, `i${i}`))}</div>}
+                {post.facts?.length > 0 && (
+                  <div className="facts in-summary">
+                    <h5>Auf einen Blick</h5>
                 <ul>
-                  {post.facts.map((f, i) => (
-                    <li key={i}>
-                      {f.k && <span className="fact-k">{f.k}</span>}
-                      <span className="fact-v">{f.v}</span>
-                      {f.ref && <a className="fact-ref" href={f.ref.url} target="_blank" rel="noopener noreferrer" title="Beleg">Beleg: {f.ref.label}</a>}
-                    </li>
-                  ))}
-                </ul>
-                {post.factsSource && <p className="facts-src">Fakten mit eigenem Beleg aus <a href={post.factsSource.url} target="_blank" rel="noopener noreferrer">{post.factsSource.label}</a></p>}
-              </aside>
+                      {post.facts.map((f, i) => (
+                        <li key={i}>
+                          {f.k && <span className="fact-k">{f.k}</span>}
+                          <span className="fact-v">{f.v}</span>
+                          {f.ref && <a className="fact-ref" href={f.ref.url} target="_blank" rel="noopener noreferrer" title="Beleg">Beleg: {f.ref.label}</a>}
+                        </li>
+                      ))}
+                    </ul>
+                    {post.factsSource && <p className="facts-src">Fakten mit eigenem Beleg aus <a href={post.factsSource.url} target="_blank" rel="noopener noreferrer">{post.factsSource.label}</a></p>}
+                  </div>
+                )}
+                <p className="summary-note">Die Einleitung des Wikipedia-Artikels. Die Autor:innen schreiben sie als Zusammenfassung des ganzen Artikels. Sie ist nicht automatisch gekürzt.</p>
+                <button className="btn small" onClick={() => document.getElementById('ganzer-artikel')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>
+                  Ganzen Artikel lesen <Icon name="chevron-down" size={15} />
+                </button>
+              </section>
+            ) : (
+              <>
+                <p className="lead">{post.teaser}</p>
+                {post.facts?.length > 0 && (
+                  <aside className="facts">
+                    <h4><Icon name="sparkle" size={16} /> Auf einen Blick</h4>
+                    <ul>
+                      {post.facts.map((f, i) => (
+                        <li key={i}>
+                          {f.k && <span className="fact-k">{f.k}</span>}
+                          <span className="fact-v">{f.v}</span>
+                          {f.ref && <a className="fact-ref" href={f.ref.url} target="_blank" rel="noopener noreferrer" title="Beleg">Beleg: {f.ref.label}</a>}
+                        </li>
+                      ))}
+                    </ul>
+                    {post.factsSource && <p className="facts-src">Fakten mit eigenem Beleg aus <a href={post.factsSource.url} target="_blank" rel="noopener noreferrer">{post.factsSource.label}</a></p>}
+                  </aside>
+                )}
+              </>
             )}
 
             {post.quality && (
@@ -117,6 +151,7 @@ export default function Detail({ overlay = false }) {
               </div>
             )}
 
+            {hasSummary && <h2 className="full-heading" id="ganzer-artikel">Ganzer Artikel</h2>}
             <div className="prose">{content}</div>
 
             {restGallery.length > 0 && (

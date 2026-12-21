@@ -347,3 +347,16 @@ figure .img-credit { padding: .2rem 20px 0; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
+
+/* ---------- „Kurz gesagt“ (Wikipedia-Einleitung als Zusammenfassung) ---------- */
+.summary { background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 14%, var(--surface)), var(--surface)); border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent); border-radius: var(--radius); padding: 1.1rem 1.2rem 1.2rem; margin: 1.2rem 0 1.5rem; }
+.summary h4 { display: flex; align-items: center; gap: .4rem; color: var(--accent); font-size: .9rem; text-transform: uppercase; letter-spacing: .06em; margin: 0 0 .6rem; }
+.summary .lead { margin-top: 0; }
+.summary .prose p:last-child { margin-bottom: 0; }
+.facts.in-summary { background: color-mix(in srgb, var(--bg) 55%, transparent); border: 0; margin: 1rem 0 0; padding: .85rem 1rem; }
+.facts.in-summary h5 { margin: 0 0 .5rem; font-size: .78rem; text-transform: uppercase; letter-spacing: .06em; color: var(--text-2); }
+.facts.in-summary ul { margin: 0; }
+.summary-note { font-size: .74rem; color: var(--muted); margin: 1rem 0 .8rem; }
+.full-heading { margin-top: 2rem; padding-top: .5rem; border-top: 1px solid var(--border); scroll-margin-top: 80px; }
+.summary .prose { font-family: var(--font); }
+.summary .prose p { font-size: 1.02rem; line-height: 1.6; color: var(--text-2); }
