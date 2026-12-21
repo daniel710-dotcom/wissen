@@ -2,7 +2,7 @@
 //  - App-Dateien und Beitragsdetails: aus dem Cache, im Hintergrund aktualisieren
 //  - Katalog-Übersicht (index.json): zuerst Netzwerk (damit neue Beiträge kommen), sonst Cache
 //  - Bilder von Wikimedia/NASA: Cache, begrenzt
-const APP = 'wissen-app-v2';
+const APP = 'wissen-app-v3';
 const IMG = 'wissen-img-v1';
 const MAX_IMAGES = 250;
 
@@ -16,7 +16,8 @@ self.addEventListener('activate', (e) => {
 async function networkFirst(req) {
   const cache = await caches.open(APP);
   try {
-    const res = await fetch(req);
+    // no-cache: beim Server nachfragen, ob es eine neue Version gibt (statt bis zu 10 Min. alte Kopie)
+    const res = await fetch(req, { cache: 'no-cache' });
     if (res.ok) cache.put(req, res.clone());
     return res;
   } catch {
