@@ -123,3 +123,18 @@ export async function addWikidataFacts(articles) {
     if (a.facts.length) a.factsSource = { label: `Wikidata ${a.wikidataId} (CC0)`, url: `https://www.wikidata.org/wiki/${a.wikidataId}` };
   }
 }
+
+/**
+ * Kurzbeschreibung aus Wikidata (z. B. „antike römische Stadt in Pannonien“): von Menschen gepflegt,
+ * gemeinfrei (CC0). Setzt article.subtitle (oder null, wenn es keine deutsche Beschreibung gibt).
+ */
+export async function addDescriptions(articles) {
+  const withId = articles.filter((a) => a.wikidataId);
+  if (!withId.length) return;
+  const items = await entities([...new Set(withId.map((a) => a.wikidataId))], 'descriptions');
+  for (const a of withId) {
+    const d = items[a.wikidataId]?.descriptions?.de?.value?.trim();
+    // Begriffsklärungs-/Wartungsbeschreibungen sind keine Hilfe
+    a.subtitle = d && !/^(wikimedia|begriffsklärung)/i.test(d) ? d : null;
+  }
+}

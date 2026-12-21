@@ -4,6 +4,7 @@ import { api } from '../lib/api.js';
 import { useApp } from '../lib/store.jsx';
 import Icon from './Icon.jsx';
 import { ImageCredit, PostImage, QualityBadge, SourceBadge, sharePost } from './bits.jsx';
+import { feedSnippet } from '../lib/snippet.js';
 
 const seenThisSession = new Set();
 
@@ -177,7 +178,8 @@ function FeedCard({ post, index, active, near, onInteract }) {
           {post.read && <span className="chip subtle"><Icon name="check" size={14} /> gelesen</span>}
         </div>
         <h2 className="feed-title" onClick={open}>{post.title}</h2>
-        <p className="feed-teaser" onClick={open}>{post.teaser}</p>
+        {post.subtitle && <p className="feed-subtitle" onClick={open}>{post.subtitle}</p>}
+        <p className="feed-teaser" onClick={open}>{post.sourceType === 'wikipedia' ? feedSnippet(post.teaser) : post.teaser}</p>
         <button className="more-btn" onClick={open}>Mehr erfahren <Icon name="chevron" size={16} stroke={2.4} /></button>
         <ImageCredit credit={post.imageCredit} compact />
       </div>

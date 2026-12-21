@@ -94,6 +94,7 @@ export default function Detail({ overlay = false }) {
               {post.language !== 'de' && <span className="chip subtle">{post.language.toUpperCase()}</span>}
             </div>
             <h1 className="article-title">{post.title}</h1>
+            {post.subtitle && <p className="article-subtitle" title="Kurzbeschreibung aus Wikidata">{post.subtitle}</p>}
             <ImageCredit credit={post.imageCredit} />
             {hasSummary ? (
               <section className="summary">

@@ -15,7 +15,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DEFAULT_CATEGORIES, fitsCategory, relevance, classifyText } from '../shared/categories.js';
 import { configureWikipedia, fetchArticle, qualitySearch, categoryMembers } from '../shared/wikipedia.js';
-import { addWikidataFacts } from '../shared/wikidata.js';
+import { addWikidataFacts, addDescriptions } from '../shared/wikidata.js';
 import { fetchApod, fetchNasaLibrary } from './sources/nasa.js';
 import { fetchIdw } from './sources/idw.js';
 
@@ -69,12 +69,14 @@ for (const [id, p] of byId) {
 state.cleanup = 2;
 delete state.cleanup1;
 
-if (process.argv.includes('--if-small') && byId.size >= 100 && !changed) {
+// Bei Pushes (--if-small) mit schon gefülltem Katalog nur Wartung (Aufräumen, Nachtragen), keine neuen Beiträge
+const fetchNew = !(process.argv.includes('--if-small') && byId.size >= 100);
+if (!fetchNew && !changed && state.subtitles === 1) {
   log(`Katalog hat bereits ${index.posts.length} Beiträge – übersprungen (--if-small).`);
   process.exit(0);
 }
 
-const SUMMARY_KEYS = ['id', 'title', 'teaser', 'imageUrl', 'imageCredit', 'category', 'sourceType', 'sourceName', 'quality', 'language', 'date', 'added'];
+const SUMMARY_KEYS = ['id', 'title', 'subtitle', 'teaser', 'imageUrl', 'imageCredit', 'category', 'sourceType', 'sourceName', 'quality', 'language', 'date', 'added'];
 const added = [];
 function addPost(p, category) {
   if (byId.has(p.id)) return false;
@@ -132,7 +134,7 @@ async function wikipediaFor(cat, want) {
 // ---------- Ablauf ----------
 log(`Katalog: ${index.posts.length} Beiträge vorhanden, ${firstRun ? 'erster Lauf' : 'Aktualisierung'}.`);
 
-for (const cat of DEFAULT_CATEGORIES) {
+for (const cat of fetchNew ? DEFAULT_CATEGORIES : []) {
   if (!timeLeft()) { log('Zeitbudget erreicht.'); break; }
   const have = [...byId.values()].filter((p) => p.category === cat.slug && p.sourceType === 'wikipedia').length;
   const want = Math.max(firstRun ? INITIAL : PER_RUN, have < INITIAL ? INITIAL - have : PER_RUN);
@@ -145,10 +147,31 @@ if (newWiki.length) {
   log(`Wikidata-Fakten für ${newWiki.length} Artikel …`);
   try { await addWikidataFacts(newWiki); } catch (e) { log('Wikidata fehlgeschlagen:', e.message); }
   log(`  ${newWiki.filter((a) => a.facts.length).length} Artikel mit belegten Fakten`);
+  try { await addDescriptions(newWiki); } catch (e) { log('Wikidata-Beschreibungen fehlgeschlagen:', e.message); }
+  for (const a of newWiki) byId.get(a.id).subtitle = a.subtitle ?? null;
+}
+
+// Kurzbeschreibungen für ältere Beiträge einmalig nachtragen
+if (state.subtitles !== 1) {
+  const old = [];
+  for (const [id, p] of byId) {
+    if (p.sourceType !== 'wikipedia' || p.subtitle !== undefined) continue;
+    const full = readJson(path.join(OUT, 'posts', `${id}.json`), null);
+    if (full?.wikidataId) old.push(full); else p.subtitle = null;
+  }
+  try {
+    await addDescriptions(old);
+    for (const f of old) {
+      byId.get(f.id).subtitle = f.subtitle ?? null;
+      fs.writeFileSync(path.join(OUT, 'posts', `${f.id}.json`), JSON.stringify(f));
+    }
+    state.subtitles = 1;
+    log(`Kurzbeschreibungen nachgetragen: ${old.filter((f) => f.subtitle).length} von ${old.length}`);
+  } catch (e) { log('Kurzbeschreibungen fehlgeschlagen:', e.message); }
 }
 
 // NASA APOD: seit dem letzten Lauf (beim ersten Lauf die letzten 40 Tage)
-try {
+if (fetchNew) try {
   const today = new Date().toISOString().slice(0, 10);
   const start = state.apodLast ? new Date(Date.parse(state.apodLast) + 864e5).toISOString().slice(0, 10) : new Date(Date.now() - 40 * 864e5).toISOString().slice(0, 10);
   if (start <= today) {
@@ -160,7 +183,7 @@ try {
 } catch (e) { log('NASA APOD fehlgeschlagen:', e.message); }
 
 // NASA Bildarchiv: jedes Mal ein anderes Thema
-try {
+if (fetchNew) try {
   const q = NASA_QUERIES[state.nasaQuery++ % NASA_QUERIES.length];
   const items = await fetchNasaLibrary(q);
   let n = 0;
@@ -169,7 +192,7 @@ try {
 } catch (e) { log('NASA Bildarchiv fehlgeschlagen:', e.message); }
 
 // idw-Pressemitteilungen: neue dazu, alte (> 60 Tage) entfernen – Forschungsnews veralten
-try {
+if (fetchNew) try {
   const items = await fetchIdw({ max: 12 });
   log(`idw: ${items.filter((p) => addPost(p, p.category)).length} neu`);
 } catch (e) { log('idw fehlgeschlagen:', e.message); }

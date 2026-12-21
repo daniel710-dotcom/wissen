@@ -79,7 +79,7 @@ function allPosts() {
 function toClient(p, cats = catMap(), full = false) {
   const i = S.inter[p.id] || {};
   const out = {
-    id: p.id, title: p.title, teaser: p.teaser,
+    id: p.id, title: p.title, subtitle: p.subtitle || null, teaser: p.teaser,
     imageUrl: imageUrlOf(p), imageCredit: p.imageCredit || null,
     category: catRef(cats.get(p.category)),
     sourceType: p.sourceType, sourceName: p.sourceName, quality: p.quality || null, language: p.language || 'de',
