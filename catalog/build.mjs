@@ -43,24 +43,31 @@ const firstRun = index.posts.length === 0;
 // Einmalige Aufräumrunde: Wikipedia-Artikel, die nicht zu ihrer Kategorie passen (frühere Läufe hatten
 // noch keinen Themenfilter für Suchtreffer), in die passende Kategorie verschieben – oder nach Allgemeinwissen.
 let changed = 0;
-if (!state.cleanup1) {
-  for (const [id, p] of byId) {
-    const cat = DEFAULT_CATEGORIES.find((c) => c.slug === p.category);
-    if (p.sourceType !== 'wikipedia' || !cat || cat.seeds.includes(p.title)) continue;
-    const text = `${p.title} ${p.teaser}`;
-    if (relevance(text, cat) > 0) continue;
-    const best = DEFAULT_CATEGORIES.find((c) => c.slug === classifyText(text));
-    const target = best && relevance(text, best) >= 3 ? best.slug : 'allgemeinwissen';
-    if (target === p.category) continue;
-    p.category = target;
-    const file = path.join(OUT, 'posts', `${id}.json`);
-    const full = readJson(file, null);
-    if (full) { full.category = target; fs.writeFileSync(file, JSON.stringify(full)); }
-    changed++;
-    log(`  ~ ${p.title}: ${cat.name} → ${target}`);
-  }
-  state.cleanup1 = true;
+const recat = (id, p, target, why) => {
+  if (target === p.category) return;
+  const from = p.category;
+  p.category = target;
+  const file = path.join(OUT, 'posts', `${id}.json`);
+  const full = readJson(file, null);
+  if (full) { full.category = target; fs.writeFileSync(file, JSON.stringify(full)); }
+  changed++;
+  log(`  ~ ${p.title}: ${from} → ${target} (${why})`);
+};
+const bestFor = (text, not) => {
+  const best = DEFAULT_CATEGORIES.find((c) => c.slug === classifyText(text, DEFAULT_CATEGORIES.filter((x) => x.slug !== not)));
+  return best && relevance(text, best) >= 3 ? best.slug : 'allgemeinwissen';
+};
+const cleanup = state.cleanup === undefined ? (state.cleanup1 ? 1 : 0) : state.cleanup;
+for (const [id, p] of byId) {
+  const cat = DEFAULT_CATEGORIES.find((c) => c.slug === p.category);
+  if (p.sourceType !== 'wikipedia' || !cat || cat.seeds.includes(p.title)) continue;
+  const text = `${p.title} ${p.teaser}`;
+  if (cleanup < 1 && relevance(text, cat) === 0) recat(id, p, bestFor(text, cat.slug), 'Aufräumen 1');
+  // Runde 2: Kuriose Fakten und Psychologie mit dem strengeren Themenfilter nachprüfen
+  else if (cleanup < 2 && ['kurios', 'psychologie'].includes(cat.slug) && !fitsCategory(text, cat, DEFAULT_CATEGORIES)) recat(id, p, bestFor(text, cat.slug), 'Aufräumen 2');
 }
+state.cleanup = 2;
+delete state.cleanup1;
 
 if (process.argv.includes('--if-small') && byId.size >= 100 && !changed) {
   log(`Katalog hat bereits ${index.posts.length} Beiträge – übersprungen (--if-small).`);

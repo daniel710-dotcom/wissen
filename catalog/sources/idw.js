@@ -5,6 +5,7 @@
 import { classifyText } from '../../shared/categories.js';
 
 const FEED = 'https://idw-online.de/de/pressreleasesrss';
+const UA = 'WISSEN-Katalog/0.2 (Lern-App, RSS-Leser)';
 // Personalien, Termine, Preise und Hochschulpolitik sind kein Wissen – herausfiltern
 const NOT_KNOWLEDGE = /(präsident|rektor|dekan|kanzler|professur|professor|forschungsgruppe|graduiertenkolleg|sonderforschungsbereich|umfrage|berufen|ernannt|stellt .* vor\b|neue[rn]? (leiter|leitung|direktor)|amtsantritt|verabschied|preis|award|auszeichnung|ausgezeichnet|stipendi|förder(t|ung)|millionen euro|tagung|kongress|konferenz|symposium|workshop|vortrag|ringvorlesung|veranstaltung|einladung|termin|anmeldung|tag der offenen|ausstellung|jubiläum|feier|wettbewerb|studiengang|studierende|semester|bewerbung|kooperation|partnerschaft|vertrag unterzeichnet|eröffn)/i;
 const GERMAN = /\b(der|die|das|und|nicht|eine?|mit|für|wird|werden|ist|sich|auf|von)\b/gi;
@@ -13,18 +14,28 @@ const decode = (s = '') => s.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').replac
   .replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#0?39;|&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&nbsp;/g, ' ')
   .replace(/\s+/g, ' ').trim();
 
+// Node-fetch scheitert auf GitHub-Runnern teils am Verbindungsaufbau (10 s Limit);
+// dann mit curl und großzügigerem Timeout erneut versuchen.
+async function loadFeed() {
+  let lastErr;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const r = await fetch(FEED, { headers: { Accept: 'application/rss+xml, application/xml', 'User-Agent': UA }, signal: AbortSignal.timeout(30_000) });
+      if (r.ok) return await r.text();
+      lastErr = new Error(`idw HTTP ${r.status}`);
+    } catch (e) { lastErr = new Error(`${e.message}${e.cause ? ` (${e.cause.code || e.cause.message})` : ''}`); }
+    await new Promise((r) => setTimeout(r, 10_000));
+  }
+  try {
+    const { execFile } = await import('node:child_process');
+    return await new Promise((resolve, reject) => execFile('curl', ['-sfL', '--retry', '3', '--connect-timeout', '60', '--max-time', '120', '-A', UA, FEED],
+      { maxBuffer: 20e6 }, (err, out) => (err ? reject(new Error(`curl: ${err.message.split('\n')[0]}`)) : resolve(out))));
+  } catch (e) { throw new Error(`${lastErr?.message}; ${e.message}`); }
+}
+
 /** Neueste deutschsprachige Pressemitteilungen mit aussagekräftiger Kurzfassung. */
 export async function fetchIdw({ max = 40, categories } = {}) {
-  let res, lastErr;
-  for (let attempt = 0; attempt < 3 && !res; attempt++) {
-    if (attempt) await new Promise((r) => setTimeout(r, 15_000 * attempt));
-    try {
-      const r = await fetch(FEED, { headers: { Accept: 'application/rss+xml, application/xml', 'User-Agent': 'WISSEN-Katalog/0.2 (Lern-App, RSS-Leser)' }, signal: AbortSignal.timeout(30_000) });
-      if (r.ok) res = r; else lastErr = new Error(`idw HTTP ${r.status}`);
-    } catch (e) { lastErr = new Error(`${e.message}${e.cause ? ` (${e.cause.code || e.cause.message})` : ''}`); }
-  }
-  if (!res) throw lastErr;
-  const xml = await res.text();
+  const xml = await loadFeed();
   const items = [...xml.matchAll(/<item>([\s\S]*?)<\/item>/g)].map((m) => {
     const get = (tag) => decode(m[1].match(new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`))?.[1]);
     return { title: get('title'), link: get('link').replace(/^http:/, 'https:'), desc: get('description'), date: get('pubDate') };

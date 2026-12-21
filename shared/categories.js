@@ -18,9 +18,10 @@ export const DEFAULT_CATEGORIES = [
   },
   {
     slug: 'psychologie', name: 'Psychologie', icon: '🧠', color: '#c86bff',
-    search: ['Psychologie', 'kognitive Verzerrung', 'Verhalten', 'Gedächtnis'],
+    search: ['Psychologie', 'kognitive Verzerrung', 'Sozialpsychologie', 'psychische Störung', 'Wahrnehmung', 'Emotion'],
     seeds: ['Dunning-Kruger-Effekt', 'Stanford-Prison-Experiment', 'Kognitive Dissonanz', 'Bestätigungsfehler', 'Milgram-Experiment', 'Placebo', 'Halo-Effekt', 'Ankereffekt'],
     wiki: ['Kognitive Verzerrung', 'Sozialpsychologie', 'Gedächtnis'],
+    core: /psycholog|psychisch|psychiat|kognitiv|verhaltens|wahrnehmung|gedächtnis|emotion/i,
     keywords: ['psycholog', 'verhalten', 'emotion', 'gedächtnis', 'stress', 'angst', 'depress', 'kognit', 'motivation', 'einsamkeit', 'glück', 'persönlichkeit', 'lernen', 'bewusstsein', 'psyche', 'wahrnehmung', 'denken', 'gefühl', 'bindung'],
   },
   {
@@ -88,9 +89,18 @@ export const DEFAULT_CATEGORIES = [
   },
   {
     slug: 'kurios', name: 'Kuriose Fakten', icon: '🤯', color: '#ff7a3d',
-    search: ['Paradoxon', 'Kuriosität', 'Rätsel', 'Rekord', 'Mythos'],
-    seeds: ['Mpemba-Effekt', 'Geburtstagsparadoxon', 'Turritopsis dohrnii', 'Emu War', 'Tanzwut', 'Wow!-Signal', 'Fermi-Paradoxon', 'Mondtäuschung'],
-    wiki: ['Paradoxon'],
+    // Kein Volltext-Suchwort trifft „kurios“ zuverlässig (die Suche findet bei „Rekord“ jeden Sportartikel),
+    // daher eine handverlesene Liste plus passende Wikipedia-Kategorien.
+    search: [],
+    seeds: ['Mpemba-Effekt', 'Geburtstagsparadoxon', 'Turritopsis dohrnii', 'Emu War', 'Tanzwut', 'Wow!-Signal', 'Fermi-Paradoxon', 'Mondtäuschung',
+      'Ziegenproblem', 'Banach-Tarski-Paradoxon', 'Großvaterparadoxon', 'Zwillingsparadoxon', 'Olbers-Paradoxon', 'Simpson-Paradoxon',
+      'Tunguska-Ereignis', 'Voynich-Manuskript', 'Bielefeld-Verschwörung', 'Kugelblitz', 'Bermudadreieck', 'Mary Celeste',
+      'Phantomschmerz', 'Déjà-vu', 'Synästhesie', 'Pareidolie', 'Uncanny Valley', 'Müller-Lyer-Illusion', 'Nocebo-Effekt',
+      'Andrées Polarexpedition von 1897', 'Dancing Plague', 'Große Emu-Krieg', 'Tanganjika-Lachepidemie', 'Bloop', 'Taos Hum',
+      'Leuchtende Nachtwolken', 'Elmsfeuer', 'Mexikanischer Axolotl', 'Pistolenkrebse', 'Bombardierkäfer', 'Lebende Steine',
+      'Gänsehaut', 'Schluckauf', 'Gähnen', 'Zungenbrecher', 'Rattenkönig', 'Fliegende Fische', 'Sargassosee'],
+    wiki: ['Paradoxon', 'Optische Täuschung', 'Ungelöstes Problem'],
+    core: /paradox|täuschung|illusion|rätsel|ungeklärt|kurios|phänomen|effekt/i,
     keywords: ['überrasch', 'rätsel', 'kurios', 'erstmals', 'rekord', 'ungewöhnlich', 'paradox', 'mythos', 'legende', 'phänomen', 'täuschung', 'illusion', 'skurril', 'merkwürdig', 'scheinbar'],
   },
 ];
@@ -120,6 +130,7 @@ export function relevance(text, cat) {
  * bei „Rekord“). Verlangt wird deshalb, dass Titel oder Einleitung selbst zum Thema passen.
  */
 export function fitsCategory(text, cat, categories = DEFAULT_CATEGORIES) {
+  if (cat.core && !cat.core.test(text)) return false;   // Kernbegriff der Kategorie muss vorkommen
   const own = relevance(text, cat);
-  return own >= 2 || (own === 1 && classifyText(text, categories) === cat.slug);
+  return own >= 4 || (own >= 1 && classifyText(text, categories) === cat.slug);
 }
