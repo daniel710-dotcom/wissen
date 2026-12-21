@@ -90,10 +90,11 @@ export default function Detail({ overlay = false }) {
               {post.category && <Link to={`/kategorie/${post.category.slug}`} className="chip cat-chip" style={{ '--cat': post.category.color }}>{post.category.icon} {post.category.name}</Link>}
               <SourceBadge post={post} long />
               <QualityBadge quality={post.quality} />
-              <span className="chip subtle"><Icon name="book" size={13} /> {readingMinutes(post.teaser + ' ' + post.body)} Min.</span>
+              {!post.fact?.articleError && <span className="chip subtle"><Icon name="book" size={13} /> {readingMinutes(post.teaser + ' ' + post.body)} Min.</span>}
               {post.language !== 'de' && <span className="chip subtle">{post.language.toUpperCase()}</span>}
             </div>
-            <h1 className="article-title">{post.title}</h1>
+            {post.fact && <FactBox fact={post.fact} />}
+            {!post.fact?.articleError && <h1 className="article-title">{post.title}</h1>}
             {post.subtitle && <p className="article-subtitle" title="Kurzbeschreibung aus Wikidata">{post.subtitle}</p>}
             <ImageCredit credit={post.imageCredit} />
             {hasSummary ? (
@@ -231,5 +232,29 @@ function LicenseNote({ post }) {
       <p>{text}</p>
       {post.sourceUrl && <a className="btn ghost small" href={post.sourceUrl} target="_blank" rel="noopener noreferrer">Original öffnen <Icon name="external" size={14} /></a>}
     </div>
+  );
+}
+
+/** Der Fakt bzw. die Quizfrage, über die man auf die Seite kam – mit eigener Quelle */
+function FactBox({ fact }) {
+  const quiz = fact.type === 'quiz';
+  return (
+    <section className={`fact-box ${quiz ? 'quiz' : ''}`}>
+      <h4>{quiz ? '❓ Quizfrage' : '💡 Schon gewusst?'}</h4>
+      <p className="fact-text">{fact.text}</p>
+      {quiz && <p className="fact-answer">{fact.answer}</p>}
+      {quiz && fact.note && <p className="fact-note">{fact.note}</p>}
+      <p className="fact-src">
+        {quiz ? 'Frage aus einer festen Vorlage, Antwort aus ' : 'Aus der Rubrik '}
+        <a href={fact.sourceUrl} target="_blank" rel="noopener noreferrer">{quiz ? 'Wikidata' : '„Schon gewusst?“ der Wikipedia-Hauptseite'}</a>
+        {fact.license && <> · {fact.licenseUrl ? <a href={fact.licenseUrl} target="_blank" rel="noopener noreferrer">{fact.license}</a> : fact.license}</>}
+      </p>
+      {fact.articleError ? (
+        <>
+          <p className="fact-note">Der ausführliche Artikel konnte gerade nicht geladen werden (offline oder Wikipedia ausgelastet).</p>
+          {fact.articleTitle && <a className="btn small" href={`https://de.wikipedia.org/wiki/${encodeURIComponent(fact.articleTitle.replace(/ /g, '_'))}`} target="_blank" rel="noopener noreferrer">„{fact.articleTitle}“ auf Wikipedia lesen</a>}
+        </>
+      ) : <p className="fact-more">Mehr dazu im Wikipedia-Artikel „{fact.articleTitle}“:</p>}
+    </section>
   );
 }

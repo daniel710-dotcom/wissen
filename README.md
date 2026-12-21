@@ -34,6 +34,8 @@ GitHub Action (täglich)                     GitHub Pages                     De
 | **Wikidata** | Fakten-Box „Auf einen Blick“ (Entdeckung, Masse, Einwohner …) | Nur Angaben mit **eigenem Beleg** – Daten, die bloß aus Wikipedia kopiert wurden, fallen weg. Jeder Fakt verlinkt seinen Beleg. |
 | **NASA** | Astronomy Picture of the Day, NASA-Bildarchiv | Nur gemeinfreie NASA-Bilder; Texte auf Englisch (EN-Kennzeichnung). |
 | **idw** | Pressemitteilungen deutscher Hochschulen & Institute | Nur Überschrift + Kurzfassung mit Link zur vollständigen Meldung; als „Pressemitteilung“ gekennzeichnet; nach 60 Tagen entfernt. |
+| **Wikipedia – „Schon gewusst?“** | Einzelne kuriose Fakten im Feed (Ein-Satz-Karten) | Von Wikipedia-Autor:innen für die Hauptseite geschrieben und geprüft (CC BY-SA). Jeder Fakt führt zum zugehörigen Artikel. |
+| **Wikidata-Quiz** | Allgemeinwissensfragen („Hauptstadt von …?“, „Wer komponierte …?“) | Feste Fragevorlagen, Antworten direkt aus Wikidata (CC0). Mehrdeutige Antworten werden verworfen. Keine KI. |
 
 Nichts davon wird umgeschrieben oder von einer KI erzeugt.
 
@@ -72,7 +74,7 @@ npm test                         # Browser-Test aller Hauptfunktionen (braucht P
 shared/categories.js   Kategorien, Suchbegriffe, Startartikel (hier Inhalte steuern)
 shared/wikipedia.js    Wikipedia-Abruf (Browser + Node)
 shared/wikidata.js     Belegte Fakten
-catalog/build.mjs      Katalog-Builder;  catalog/sources/  NASA, idw
+catalog/build.mjs      Katalog-Builder;  catalog/sources/  NASA, idw, Schon gewusst, Quiz
 client/src/lib/local/  Datenschicht im Browser (Feed-Ranking, Speicher, Import)
 client/src/            Oberfläche
 .github/workflows/     Tägliche Aktualisierung + Veröffentlichung

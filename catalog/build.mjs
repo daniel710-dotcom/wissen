@@ -14,10 +14,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { DEFAULT_CATEGORIES, fitsCategory, relevance, classifyText } from '../shared/categories.js';
-import { configureWikipedia, fetchArticle, qualitySearch, categoryMembers } from '../shared/wikipedia.js';
+import { configureWikipedia, fetchArticle, qualitySearch, categoryMembers, imageInfoBatch } from '../shared/wikipedia.js';
 import { addWikidataFacts, addDescriptions } from '../shared/wikidata.js';
 import { fetchApod, fetchNasaLibrary } from './sources/nasa.js';
 import { fetchIdw } from './sources/idw.js';
+import { fetchSchonGewusstMonth } from './sources/schongewusst.js';
+import { TEMPLATES as QUIZ, fetchQuiz } from './sources/quiz.js';
 
 const OUT = path.resolve(process.env.CATALOG_DIR || 'client/public/catalog');
 const INITIAL = Number(process.env.CATALOG_INITIAL) || 25;
@@ -71,12 +73,12 @@ delete state.cleanup1;
 
 // Bei Pushes (--if-small) mit schon gefülltem Katalog nur Wartung (Aufräumen, Nachtragen), keine neuen Beiträge
 const fetchNew = !(process.argv.includes('--if-small') && byId.size >= 100);
-if (!fetchNew && !changed && state.subtitles === 1) {
+if (!fetchNew && !changed && state.subtitles === 1 && state.factsV === 1 && !Object.keys(state.pendingImages || {}).length) {
   log(`Katalog hat bereits ${index.posts.length} Beiträge – übersprungen (--if-small).`);
   process.exit(0);
 }
 
-const SUMMARY_KEYS = ['id', 'title', 'subtitle', 'teaser', 'imageUrl', 'imageCredit', 'category', 'sourceType', 'sourceName', 'quality', 'language', 'date', 'added'];
+const SUMMARY_KEYS = ['id', 'type', 'answer', 'articleTitle', 'title', 'subtitle', 'teaser', 'imageUrl', 'imageCredit', 'category', 'sourceType', 'sourceName', 'quality', 'language', 'date', 'added'];
 const added = [];
 function addPost(p, category) {
   if (byId.has(p.id)) return false;
@@ -169,6 +171,94 @@ if (state.subtitles !== 1) {
     log(`Kurzbeschreibungen nachgetragen: ${old.filter((f) => f.subtitle).length} von ${old.length}`);
   } catch (e) { log('Kurzbeschreibungen fehlgeschlagen:', e.message); }
 }
+
+
+// ---------- Einzelne Fakten & Quizfragen ----------
+// „Schon gewusst?“ = von Wikipedia-Autoren geschriebene Ein-Satz-Fakten der Hauptseite (CC BY-SA).
+// Quizfragen = feste Fragevorlagen, gefüllt mit belegten Daten aus Wikidata (CC0). Keine KI.
+const UA = `WISSEN-Katalog/0.2 (${contact}; Lern-App ohne kommerzielle Nutzung)`;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function fetchText(url) {
+  for (let i = 0; i < 6; i++) {
+    await sleep(1200);
+    let res;
+    try { res = await fetch(url, { headers: { 'User-Agent': UA } }); } catch { await sleep(3000 * (i + 1)); continue; }
+    if (res.status === 404) return null;
+    if (res.status === 429 || res.status >= 500) { await sleep(Math.min(60, 3 * 2 ** i) * 1000); continue; }
+    return res.ok ? res.text() : null;
+  }
+  throw new Error('Wikipedia nicht erreichbar');
+}
+const newFacts = [];
+const addFact = (f) => { if (addPost(f, f.category)) newFacts.push(f); };
+
+// Monate: beim ersten Mal 24 zurück, danach jeweils aktueller + Vormonat und 6 ältere
+{
+  const now = new Date();
+  const ym = (back) => { const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - back, 1)); return [d.getUTCFullYear(), d.getUTCMonth() + 1]; };
+  state.sg ||= { back: 0 };
+  const months = [ym(0), ym(1)];
+  const older = state.sg.back < 2 ? 24 : 6;
+  for (let i = 0; i < older && state.sg.back + 2 + i < 120; i++) months.push(ym(Math.max(state.sg.back, 0) + 2 + i));
+  let got = 0, done = 0;
+  for (const [y, m] of months) {
+    if (!timeLeft()) break;
+    try {
+      const facts = await fetchSchonGewusstMonth(y, m, fetchText, DEFAULT_CATEGORIES);
+      for (const f of facts || []) addFact(f), got++;
+      done++;
+    } catch (e) { log(`Schon gewusst ${y}/${m} fehlgeschlagen:`, e.message); break; }
+  }
+  if (done > 2) state.sg.back += done - 2;
+  log(`Schon gewusst?: ${got} Fakten geprüft, ${newFacts.length} neu`);
+}
+
+// Quizfragen: einmal pro Woche alle Vorlagen neu abfragen (neue Einträge in Wikidata kommen dazu)
+if (!state.quizLast || Date.now() - Date.parse(state.quizLast) > 6.5 * 864e5) {
+  let n = 0, ok = 0;
+  for (const t of QUIZ) {
+    if (!timeLeft()) break;
+    try {
+      const cards = await fetchQuiz(t, { userAgent: UA, classify: (x) => classifyText(x, DEFAULT_CATEGORIES, 'allgemeinwissen') });
+      for (const c of cards) { const before = newFacts.length; addFact(c); n += newFacts.length - before; }
+      ok++;
+      log(`  Quiz ${t.key}: ${cards.length}`);
+    } catch (e) { log(`  Quiz ${t.key} fehlgeschlagen:`, e.message); }
+    await sleep(1500);
+  }
+  if (ok >= QUIZ.length / 2) state.quizLast = new Date().toISOString();
+  log(`Quizfragen: ${n} neu`);
+}
+
+// Bilder (Urheber + Lizenz von Commons) für Fakten – in Häppchen; was nicht fertig wird, kommt beim nächsten Lauf dran
+state.pendingImages ||= {};
+for (const f of newFacts) if (f.imageFile) state.pendingImages[f.id] = f.imageFile;
+{
+  const ids = Object.keys(state.pendingImages).filter((id) => byId.has(id));
+  let got = 0;
+  for (let i = 0; i < ids.length && timeLeft(); i += 50) {
+    const chunk = ids.slice(i, i + 50);
+    let info;
+    try { info = await imageInfoBatch(chunk.map((id) => `Datei:${state.pendingImages[id]}`), 1080); } catch (e) { log('Bilder für Fakten fehlgeschlagen:', e.message); break; }
+    for (const id of chunk) {
+      const ii = info[`Datei:${state.pendingImages[id]}`];
+      delete state.pendingImages[id];
+      if (!ii) continue;
+      const credit = { author: ii.author, license: ii.license, licenseUrl: ii.licenseUrl, sourceUrl: ii.sourceUrl };
+      Object.assign(byId.get(id), { imageUrl: ii.url, imageCredit: credit });
+      const nf = newFacts.find((f) => f.id === id);
+      if (nf) Object.assign(nf, { imageUrl: ii.url, imageCredit: credit });
+      else {
+        const file = path.join(OUT, 'posts', `${id}.json`);
+        const full = readJson(file, null);
+        if (full) fs.writeFileSync(file, JSON.stringify({ ...full, imageUrl: ii.url, imageCredit: credit }));
+      }
+      got++;
+    }
+  }
+  log(`  Bilder für Fakten: ${got} geladen, ${Object.keys(state.pendingImages).length} offen`);
+}
+state.factsV = 1;
 
 // NASA APOD: seit dem letzten Lauf (beim ersten Lauf die letzten 40 Tage)
 if (fetchNew) try {

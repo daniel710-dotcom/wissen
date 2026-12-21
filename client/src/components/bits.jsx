@@ -43,11 +43,11 @@ export function ImageCredit({ credit, compact = false }) {
   );
 }
 
-const SOURCE_SHORT = { wikipedia: 'Wikipedia', 'nasa-apod': 'NASA', nasa: 'NASA', idw: 'Forschung · idw' };
+const SOURCE_SHORT = { 'schon-gewusst': 'Schon gewusst?', 'wikidata-quiz': 'Quiz', wikipedia: 'Wikipedia', 'nasa-apod': 'NASA', nasa: 'NASA', idw: 'Forschung · idw' };
 
 export function SourceBadge({ post, long = false }) {
   if (post.sourceType === 'own') return <span className="chip subtle"><Icon name="feather" size={13} /> {post.author?.name || 'Eigener Beitrag'}</span>;
-  const icon = post.sourceType === 'idw' ? 'flask' : post.sourceType?.startsWith('nasa') ? 'rocket' : 'globe';
+  const icon = post.type === 'quiz' || post.type === 'fact' ? 'sparkle' : post.sourceType === 'idw' ? 'flask' : post.sourceType?.startsWith('nasa') ? 'rocket' : 'globe';
   return <span className="chip subtle"><Icon name={icon} size={13} /> {long ? post.sourceName : SOURCE_SHORT[post.sourceType] || post.sourceName}</span>;
 }
 

@@ -23,7 +23,7 @@ async function getJson(url, attempt = 0) {
   const wait = lastCall + opts.minGap - Date.now();
   lastCall = Math.max(Date.now(), lastCall + opts.minGap);
   if (wait > 0) await sleep(wait);
-  if (IS_BROWSER && url.includes('/w/api.php')) url += '&origin=*'; // CORS für Browser
+  if (IS_BROWSER && url.includes('/w/api.php') && !url.includes('origin=*')) url += '&origin=*'; // CORS für Browser
   const headers = IS_BROWSER ? { 'Api-User-Agent': opts.userAgent } : { 'User-Agent': opts.userAgent, 'Api-User-Agent': opts.userAgent };
   let res;
   try {
@@ -105,7 +105,7 @@ export function splitIntro(extract) {
 }
 
 // Lizenz- und Urheberangaben der Bilder (extmetadata) in einem Aufruf
-async function imageInfo(lang, fileTitles, width = 1280) {
+export async function imageInfo(lang, fileTitles, width = 1280) {
   if (!fileTitles.length) return {};
   const url = `${api(lang)}?action=query&format=json&formatversion=2&prop=imageinfo&iiprop=url|extmetadata&iiurlwidth=${width}&titles=${fileTitles.map(encodeURIComponent).join('|')}`;
   const data = await getJson(url);
@@ -234,4 +234,12 @@ export function parseWikiInput(input, fallbackLang = 'de') {
   const m = String(input).trim().match(/^https?:\/\/([a-z-]+)\.(?:m\.)?wikipedia\.org\/wiki\/([^?#]+)/i);
   if (m) return { lang: m[1], title: decodeURIComponent(m[2]).replace(/_/g, ' ') };
   return { lang: fallbackLang, title: String(input).trim() };
+}
+
+/** Bildinfos (URL, Urheber, Lizenz) für beliebig viele Dateien, in Paketen zu 50. */
+export async function imageInfoBatch(fileTitles, width = 1080, lang = 'de') {
+  const out = {};
+  const uniq = [...new Set(fileTitles.filter(Boolean))];
+  for (let i = 0; i < uniq.length; i += 50) Object.assign(out, await imageInfo(lang, uniq.slice(i, i + 50), width));
+  return out;
 }

@@ -212,6 +212,25 @@ export default function Feed({ category = null, header = null, visible = true })
   );
 }
 
+/** Quizkarte: erst die Frage, ein Tipp zeigt die Antwort */
+function QuizBody({ post, open }) {
+  const [shown, setShown] = useState(false);
+  return (
+    <>
+      <h2 className="feed-title quiz-q">{post.title}</h2>
+      {shown ? (
+        <div className="quiz-answer" onClick={open}>
+          <span className="quiz-a">{post.answer}</span>
+          {post.teaser && <span className="quiz-note">{post.teaser}</span>}
+        </div>
+      ) : (
+        <button className="quiz-reveal" onClick={() => setShown(true)}>Antwort zeigen</button>
+      )}
+      {shown && <button className="more-btn" onClick={open}>Mehr über {post.articleTitle} <Icon name="chevron" size={16} stroke={2.4} /></button>}
+    </>
+  );
+}
+
 function FeedCard({ post, index, active, near, onInteract }) {
   const navigate = useNavigate();
   const location = useLocation();
@@ -245,10 +264,21 @@ function FeedCard({ post, index, active, near, onInteract }) {
           {post.language && post.language !== 'de' && <span className="chip subtle">{post.language.toUpperCase()}</span>}
           {post.read && <span className="chip subtle"><Icon name="check" size={14} /> gelesen</span>}
         </div>
-        <h2 className="feed-title" onClick={open}>{post.title}</h2>
-        {post.subtitle && <p className="feed-subtitle" onClick={open}>{post.subtitle}</p>}
-        <p className="feed-teaser" onClick={open}>{post.sourceType === 'wikipedia' ? feedSnippet(post.teaser) : post.teaser}</p>
-        <button className="more-btn" onClick={open}>Mehr erfahren <Icon name="chevron" size={16} stroke={2.4} /></button>
+        {post.type === 'fact' ? (
+          <>
+            <p className="feed-fact" onClick={open}>{post.title}</p>
+            <button className="more-btn" onClick={open}>Mehr über {post.articleTitle} <Icon name="chevron" size={16} stroke={2.4} /></button>
+          </>
+        ) : post.type === 'quiz' ? (
+          <QuizBody post={post} open={open} />
+        ) : (
+          <>
+            <h2 className="feed-title" onClick={open}>{post.title}</h2>
+            {post.subtitle && <p className="feed-subtitle" onClick={open}>{post.subtitle}</p>}
+            <p className="feed-teaser" onClick={open}>{post.sourceType === 'wikipedia' ? feedSnippet(post.teaser) : post.teaser}</p>
+            <button className="more-btn" onClick={open}>Mehr erfahren <Icon name="chevron" size={16} stroke={2.4} /></button>
+          </>
+        )}
         <ImageCredit credit={post.imageCredit} compact />
       </div>
 

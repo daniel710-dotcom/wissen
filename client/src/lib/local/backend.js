@@ -79,7 +79,8 @@ function allPosts() {
 function toClient(p, cats = catMap(), full = false) {
   const i = S.inter[p.id] || {};
   const out = {
-    id: p.id, title: p.title, subtitle: p.subtitle || null, teaser: p.teaser,
+    id: p.id, type: p.type || 'article', title: p.title, subtitle: p.subtitle || null, teaser: p.teaser || '',
+    answer: p.answer ?? null, articleTitle: p.articleTitle || null,
     imageUrl: imageUrlOf(p), imageCredit: p.imageCredit || null,
     category: catRef(cats.get(p.category)),
     sourceType: p.sourceType, sourceName: p.sourceName, quality: p.quality || null, language: p.language || 'de',
@@ -131,7 +132,9 @@ function feed({ exclude = [], category = null, limit = 8 }) {
     if (p.quality === 'exzellent') s += 0.4;                            // geprüfte Qualität
     if (p.sourceType === 'own' && t - Date.parse(p.createdAt) < 3 * 864e5) s += 3; // neue eigene Beiträge
     if (p.sourceType === 'idw') s += t - Date.parse(p.date) < 7 * 864e5 ? 0.3 : -0.6; // Forschungsmeldungen: aktuell leicht vorn
-    if (!p.imageUrl) s -= 0.5;                                          // Beiträge mit Bild bevorzugen
+    const short = p.type === 'fact' || p.type === 'quiz';
+    if (short) s += 0.8;                                                // Einzelfakten & Quiz zuerst: schnell zu lesen
+    if (!p.imageUrl) s -= short ? 0.25 : 0.5;                           // Beiträge mit Bild bevorzugen
     if (i.readAt) s -= 8;                                               // gelesen -> weit nach hinten
     else if (i.seen) s -= 2 + Math.min(i.seen, 4);                      // schon gesehen
     return { p, s };
@@ -140,11 +143,21 @@ function feed({ exclude = [], category = null, limit = 8 }) {
   // Nicht mehr als 2 Beiträge derselben Kategorie hintereinander,
   // höchstens jeder vierte Beitrag eine Pressemitteilung (außer im Kategorie-Feed ohne Alternativen)
   const picked = [];
-  const pool = scored.slice(0, limit * 4);
+  // Abwechslung auch bei der Art: nie mehr als 2 Fakten / 2 Quizfragen / 2 Artikel hintereinander
+  const pool = [...scored.filter((x) => x.p.type === 'fact').slice(0, limit * 6), ...scored.filter((x) => x.p.type === 'quiz').slice(0, limit * 4),
+    ...scored.filter((x) => x.p.type !== 'fact' && x.p.type !== 'quiz').slice(0, limit * 4)].sort((a, b) => b.s - a.s);
+  const kind = (p) => p.type || 'article';
+  const CYCLE = ['fact', 'quiz', 'fact', 'article'];
   while (picked.length < limit && pool.length) {
     const last2 = picked.slice(-2).map((x) => x.p.category);
+    const lastK = picked.slice(-2).map((x) => kind(x.p));
     const pressOk = !picked.slice(-3).some((x) => x.p.sourceType === 'idw');
-    let idx = pool.findIndex((x) => !(last2.length === 2 && last2.every((c) => c === x.p.category)) && (pressOk || x.p.sourceType !== 'idw'));
+    const fine = (x) => !(last2.length === 2 && last2.every((c) => c === x.p.category)) && (pressOk || x.p.sourceType !== 'idw');
+    // Rhythmus: Fakt, Quiz, Fakt, Artikel … (fehlt eine Art, springt die nächste ein)
+    const want = CYCLE[picked.length % CYCLE.length];
+    let idx = pool.findIndex((x) => fine(x) && kind(x.p) === want);
+    if (idx < 0) idx = pool.findIndex((x) => fine(x) && !(lastK.length === 2 && lastK.every((k) => k === kind(x.p))));
+    if (idx < 0) idx = pool.findIndex(fine);
     if (idx < 0) idx = pool.findIndex((x) => pressOk || x.p.sourceType !== 'idw');
     if (idx < 0) idx = 0;
     picked.push(pool.splice(idx, 1)[0]);
@@ -165,18 +178,44 @@ function listPosts(q) {
   if (q.get('category')) rows = rows.filter((p) => p.category === q.get('category'));
   if (q.get('q')) {
     const needle = q.get('q').toLowerCase();
-    rows = rows.filter((p) => p.title.toLowerCase().includes(needle) || p.teaser.toLowerCase().includes(needle))
+    rows = rows.filter((p) => p.title.toLowerCase().includes(needle) || (p.teaser || '').toLowerCase().includes(needle) || (p.articleTitle || '').toLowerCase().includes(needle))
       .sort((a, b) => Number(b.title.toLowerCase().includes(needle)) - Number(a.title.toLowerCase().includes(needle)));
   }
   const limit = Math.min(Number(q.get('limit')) || 60, 300);
   return rows.slice(0, limit).map((p) => toClient(p, cats));
 }
 
+// Zu einem Fakt / einer Quizfrage den passenden Wikipedia-Artikel laden: aus dem Katalog, sonst live
+const articleCache = new Map();
+async function articleFor(title) {
+  const inCatalog = allPosts().find((o) => o.sourceType === 'wikipedia' && o.title === title);
+  if (inCatalog) return fullPost(inCatalog.id);
+  if (!articleCache.has(title)) {
+    articleCache.set(title, fetchArticle(title, 'de').catch((e) => { articleCache.delete(title); throw e; }));
+  }
+  return articleCache.get(title);
+}
+
 async function getPost(id) {
-  const p = await fullPost(id);
+  let p = await fullPost(id);
   if (!p) throw new HttpError(404, 'Beitrag nicht gefunden');
   const cats = catMap();
+  let fact = null;
+  if (p.type === 'fact' || p.type === 'quiz') {
+    fact = { type: p.type, text: p.title, answer: p.answer ?? null, note: p.teaser || null, articleTitle: p.articleTitle,
+      sourceName: p.sourceName, sourceUrl: p.sourceUrl, license: p.license, licenseUrl: p.licenseUrl, date: p.date };
+    let article = null, articleError = null;
+    try { article = p.articleTitle ? await articleFor(p.articleTitle) : null; } catch (e) { articleError = e.message; }
+    fact.articleError = article ? null : (articleError || 'Zum Thema gibt es keinen ausführlichen Artikel.');
+    if (article) {
+      p = { ...article, id: p.id, type: p.type, category: p.category, answer: p.answer, articleTitle: p.articleTitle,
+        imageUrl: article.imageUrl || p.imageUrl, imageCredit: article.imageUrl ? article.imageCredit : p.imageCredit };
+    } else {
+      p = { ...p, title: p.articleTitle || p.title, teaser: '', body: '', sources: [] };
+    }
+  }
   const post = toClient(p, cats, true);
+  post.fact = fact;
   const words = new Set((p.title + ' ' + p.teaser).toLowerCase().match(/[a-zäöüß]{5,}/g) || []);
   post.related = allPosts().filter((o) => o.id !== p.id && (o.category === p.category || !p.category)).map((o) => {
     const ow = (o.title + ' ' + o.teaser).toLowerCase().match(/[a-zäöüß]{5,}/g) || [];

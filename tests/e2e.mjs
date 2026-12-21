@@ -17,7 +17,7 @@ const ctx = await browser.newContext({ ...devices['iPhone 13'] });
 const page = await ctx.newPage();
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
-page.on('console', (m) => m.type() === 'error' && !/Failed to load resource/.test(m.text()) && errors.push(m.text()));
+page.on('console', (m) => m.type() === 'error' && !/Failed to load resource|wikipedia.org.*CORS/.test(m.text()) && errors.push(m.text()));
 const shot = (name) => page.screenshot({ path: path.join(OUT, `${name}.png`) });
 const ok = (cond, msg) => { if (!cond) throw new Error('FEHLGESCHLAGEN: ' + msg); console.log('✓', msg); };
 const name = 'Test' + Date.now().toString(36).slice(-4);
@@ -32,10 +32,10 @@ await shot('02-interessen');
 await page.getByRole('button', { name: /Los geht's \(3\)/ }).click();
 
 // Feed
-await page.locator('.feed-card[data-index="0"] .feed-title').waitFor({ timeout: 20000 });
+await page.locator('.feed-card[data-index="0"] :is(.feed-title, .feed-fact)').waitFor({ timeout: 20000 });
 await page.waitForTimeout(1500);
 await shot('03-feed');
-const firstTitle = await page.locator('.feed-card[data-index="0"] .feed-title').innerText();
+const firstTitle = await page.locator('.feed-card[data-index="0"] :is(.feed-title, .feed-fact)').innerText();
 ok(firstTitle.length > 2, `Feed zeigt einen Beitrag: „${firstTitle}“`);
 
 // Ziehen zum Neuladen (ganz oben weiter nach unten ziehen)
@@ -68,9 +68,38 @@ await card.dblclick({ position: { x: 180, y: 300 } });
 await page.waitForTimeout(500);
 ok(await card.locator('.rail-btn.on.like').count() === 1, 'Doppeltipp setzt „Gefällt mir“');
 
-// Speichern + Detail
-await card.getByLabel('Speichern').click();
-await card.getByRole('button', { name: /Mehr erfahren/ }).click();
+// Einzelfakt (Karte 1) und Quiz (Karte 2): Fakt öffnet die Detailseite mit Fakt-Kasten, Quiz zeigt die Antwort erst nach Tipp
+const kinds = await page.locator('.feed-card[data-id]').evaluateAll((els) => els.slice(0, 8).map((e) => e.dataset.id.split('-')[0]));
+ok(kinds.includes('sg') && kinds.includes('q'), `Feed mischt Fakten, Quizfragen und Artikel (${kinds.join(' ')})`);
+const qi = kinds.indexOf('q');
+await page.locator('.feed').evaluate((el, i) => el.scrollTo({ top: el.clientHeight * i }), qi);
+await page.waitForTimeout(1000);
+const quiz = page.locator(`.feed-card[data-index="${qi}"]`);
+ok(await quiz.locator('.quiz-a').count() === 0, 'Quiz verdeckt die Antwort zuerst');
+await quiz.getByRole('button', { name: 'Antwort zeigen' }).click();
+await quiz.locator('.quiz-a').waitFor();
+await page.waitForTimeout(500);
+await shot('04b-quiz-antwort');
+ok((await quiz.locator('.quiz-a').innerText()).length > 0, `Quiz zeigt nach Tipp die Antwort („${await quiz.locator('.quiz-a').innerText()}“)`);
+const fi = kinds.indexOf('sg');
+await page.locator('.feed').evaluate((el, i) => el.scrollTo({ top: el.clientHeight * i }), fi);
+await page.waitForTimeout(1000);
+await shot('04c-fakt');
+await page.locator(`.feed-card[data-index="${fi}"] .more-btn`).click();
+await page.locator('.fact-box').waitFor();
+await page.waitForTimeout(1500);
+await shot('04d-fakt-detail');
+ok(await page.locator('.fact-box .fact-src a').count() > 0, 'Fakt-Detailseite zeigt den Fakt mit Quelle');
+await page.getByLabel('Zurück').first().click();
+await page.waitForTimeout(400);
+
+// Speichern + Detail (ein ausführlicher Artikel)
+const ai = kinds.findIndex((k) => k.startsWith('w'));
+await page.locator('.feed').evaluate((el, i) => el.scrollTo({ top: el.clientHeight * i }), ai);
+await page.waitForTimeout(1000);
+const art = page.locator(`.feed-card[data-index="${ai}"]`);
+await art.getByLabel('Speichern').click();
+await art.getByRole('button', { name: /Mehr erfahren/ }).click();
 await page.locator('.article-title').waitFor();
 await page.waitForTimeout(900);
 await shot('05-detail');
@@ -85,7 +114,7 @@ await shot('07-detail-quellen');
 ok(await page.locator('.act.on.read').count() === 1, 'Beitrag wird beim Lesen automatisch als gelesen markiert');
 await page.getByLabel('Zurück').first().click();
 await page.waitForTimeout(400);
-ok(await page.locator('.feed-card[data-index="1"].is-active').count() === 1, 'Zurück zum Feed an derselben Stelle');
+ok(await page.locator(`.feed-card[data-index="${ai}"].is-active`).count() === 1, 'Zurück zum Feed an derselben Stelle');
 
 // „Kurz gesagt“ bei einem Wikipedia-Beitrag
 const wikiId = await page.evaluate(async () => {
@@ -114,7 +143,7 @@ await shot('08-kategorien');
 const filled = page.locator('.cat-tile').filter({ hasNotText: /^0 Beiträge/ }).filter({ has: page.locator('.cat-count', { hasNotText: /^0 / }) }).first();
 const catName = await filled.locator('.cat-name').innerText();
 await filled.click();
-await page.locator('.app > .feed-wrap .feed-card .feed-title').first().waitFor({ timeout: 15000 });
+await page.locator('.app > .feed-wrap .feed-card :is(.feed-title, .feed-fact)').first().waitFor({ timeout: 15000 });
 await page.waitForTimeout(800);
 await shot('09-kategorie-feed');
 ok((await page.locator('.app > .feed-wrap .feed-card[data-index="0"] .cat-chip').innerText()).includes(catName), `Kategorie-Feed filtert (${catName})`);
@@ -201,7 +230,7 @@ await dp.goto(BASE);
 await dp.getByPlaceholder('Wie heißt du?').fill('Desktop');
 await dp.getByRole('button', { name: "Los geht's", exact: true }).click();
 await dp.getByRole('button', { name: 'Überspringen' }).click();
-await dp.locator('.feed-card[data-index="0"] .feed-title').waitFor();
+await dp.locator('.feed-card[data-index="0"] :is(.feed-title, .feed-fact)').waitFor();
 await dp.waitForTimeout(1200);
 await dp.screenshot({ path: path.join(OUT, '18-desktop.png') });
 

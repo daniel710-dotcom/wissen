@@ -106,7 +106,7 @@ export const DEFAULT_CATEGORIES = [
 ];
 
 /** Ordnet einen Text (z. B. Pressemitteilung) der passendsten Kategorie zu. */
-export function classifyText(text, categories = DEFAULT_CATEGORIES) {
+export function classifyText(text, categories = DEFAULT_CATEGORIES, fallback = 'wissenschaft') {
   const t = ` ${text.toLowerCase()} `;
   let best = null;
   let bestScore = 0;
@@ -114,7 +114,7 @@ export function classifyText(text, categories = DEFAULT_CATEGORIES) {
     const score = (c.keywords || []).reduce((s, k) => s + (t.includes(k) ? 1 : 0), 0);
     if (score > bestScore) { best = c.slug; bestScore = score; }
   }
-  return best || 'wissenschaft';
+  return best || fallback;
 }
 
 /** Wie gut passt ein Text zu einer Kategorie? Zählt Schlagwörter und Suchbegriffe der Kategorie. */
