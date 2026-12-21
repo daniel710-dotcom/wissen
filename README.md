@@ -1,10 +1,10 @@
 # WISSEN – Social Media, aber zum Lernen
 
 Ein vertikaler Wissensfeed im Stil von TikTok/Instagram – mit echten Inhalten aus nachvollziehbaren Quellen
-
-**App öffnen:** https://daniel710-dotcom.github.io/wissen/
 statt Unterhaltung. **Keine KI, kein Server, kein Konto, keine Kosten.** Die App läuft als Web-App auf
 GitHub Pages und lässt sich auf dem Handy wie eine normale App installieren.
+
+**App öffnen:** https://daniel710-dotcom.github.io/wissen/
 
 ## So funktioniert es
 
