@@ -420,6 +420,12 @@ export async function handle(method, url, body) {
     }
 
     case 'GET /import/status': return importStatus();
+    case 'POST /import/refresh': {
+      // Katalog frisch vom Server holen (für „Ziehen zum Neuladen“); offline bleibt der alte erhalten
+      const idx = await loadIndex(true);
+      if (idx?.posts?.length) setIndex(idx);
+      return { total: S.index?.posts?.length || 0, offline: !!idx?.offline };
+    }
     case 'POST /import/run': runImport({ categoryIds: body?.categoryIds }); return { ...importStatus(), running: true };
     case 'POST /import/wikipedia': {
       const { title, lang } = parseWikiInput(body?.input || '', S.settings.wikipediaLang);

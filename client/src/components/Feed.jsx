@@ -18,6 +18,9 @@ export default function Feed({ category = null, header = null, visible = true })
   const loadingRef = useRef(false);
   const shownIds = useRef([]);
   const scroller = useRef(null);
+  const [pull, setPull] = useState(0);            // Zieh-Weg in px (für die Anzeige)
+  const [refreshing, setRefreshing] = useState(false);
+  const refreshingRef = useRef(false);
 
   const loadMore = useCallback(async (reset = false) => {
     if (loadingRef.current) return;
@@ -69,7 +72,7 @@ export default function Feed({ category = null, header = null, visible = true })
     }, { root, threshold: 0.6 });
     root.querySelectorAll('[data-index]').forEach((el) => io.observe(el));
     return () => io.disconnect();
-  }, [posts.length]);
+  }, [posts]);
 
   // Nachladen + "gesehen" markieren (nach 1,5 s Sichtbarkeit)
   useEffect(() => {
@@ -94,6 +97,65 @@ export default function Feed({ category = null, header = null, visible = true })
     return () => window.removeEventListener('keydown', onKey);
   }, [visible]);
 
+  // Ziehen zum Neuladen: Ganz oben im Feed weiter nach unten ziehen -> neuer Feed
+  const PULL_TRIGGER = 70;
+  const refresh = useCallback(async () => {
+    if (refreshingRef.current) return;
+    refreshingRef.current = true;
+    setRefreshing(true);
+    const started = Date.now();
+    try {
+      await api.post('/import/refresh', {}).catch(() => {});
+      await loadMore(true);
+    } finally {
+      setTimeout(() => { refreshingRef.current = false; setRefreshing(false); }, Math.max(0, 600 - (Date.now() - started)));
+    }
+  }, [loadMore]);
+
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el || !visible) return;
+    let startY = null;
+    let dist = 0;
+    let wheel = 0;
+    let wheelTimer;
+    const atTop = () => el.scrollTop <= 0;
+    const onStart = (e) => { startY = atTop() && !refreshingRef.current ? e.touches[0].clientY : null; dist = 0; };
+    const onMove = (e) => {
+      if (startY === null) return;
+      const dy = e.touches[0].clientY - startY;
+      if (dy <= 0 || el.scrollTop > 0) { if (dist) { dist = 0; setPull(0); } return; }
+      dist = Math.min(130, dy * 0.5);          // mit Widerstand
+      setPull(dist);
+    };
+    const onEnd = () => {
+      if (startY !== null && dist >= PULL_TRIGGER) refresh();
+      startY = null; dist = 0; setPull(0);
+    };
+    // Desktop: Mausrad/Trackpad nach oben, wenn man schon ganz oben ist
+    const onWheel = (e) => {
+      if (!atTop() || e.deltaY >= 0 || refreshingRef.current) { wheel = 0; return; }
+      wheel += -e.deltaY;
+      setPull(Math.min(130, wheel / 3));
+      clearTimeout(wheelTimer);
+      wheelTimer = setTimeout(() => { wheel = 0; setPull(0); }, 250);
+      if (wheel > PULL_TRIGGER * 3) { wheel = 0; setPull(0); refresh(); }
+    };
+    el.addEventListener('touchstart', onStart, { passive: true });
+    el.addEventListener('touchmove', onMove, { passive: true });
+    el.addEventListener('touchend', onEnd);
+    el.addEventListener('touchcancel', onEnd);
+    el.addEventListener('wheel', onWheel, { passive: true });
+    return () => {
+      el.removeEventListener('touchstart', onStart);
+      el.removeEventListener('touchmove', onMove);
+      el.removeEventListener('touchend', onEnd);
+      el.removeEventListener('touchcancel', onEnd);
+      el.removeEventListener('wheel', onWheel);
+      clearTimeout(wheelTimer);
+    };
+  }, [visible, refresh]);
+
   const startImport = async () => {
     try { await api.post('/import/run', {}); showToast('Import gestartet – neue Beiträge kommen gleich'); setState('empty'); }
     catch (e) { showToast(e.message, 'error'); }
@@ -102,6 +164,12 @@ export default function Feed({ category = null, header = null, visible = true })
   return (
     <div className="feed-wrap">
       {header}
+      {(pull > 0 || refreshing) && (
+        <div className={`ptr ${refreshing ? 'spinning' : ''} ${pull >= PULL_TRIGGER ? 'ready' : ''}`}
+          style={{ '--pull': refreshing ? PULL_TRIGGER : pull }} aria-live="polite" aria-label={refreshing ? 'Feed wird neu geladen' : 'Zum Neuladen loslassen'}>
+          <Icon name="refresh" size={22} stroke={2.3} />
+        </div>
+      )}
       <div className="feed" ref={scroller}>
         {posts.map((p, i) => (
           <FeedCard key={p.id} post={withPatch(p)} index={i} active={i === active} near={Math.abs(i - active) <= 2} onInteract={interact} />
@@ -163,7 +231,7 @@ function FeedCard({ post, index, active, near, onInteract }) {
   };
 
   return (
-    <article className={`feed-card ${active ? 'is-active' : ''}`} data-index={index} onClick={onTap}
+    <article className={`feed-card ${active ? 'is-active' : ''}`} data-index={index} data-id={post.id} onClick={onTap}
       style={{ '--cat': post.category?.color || 'var(--accent)' }}>
       <PostImage post={post} className="feed-img" eager={index < 2} skip={!near} />
       <div className="feed-shade" />

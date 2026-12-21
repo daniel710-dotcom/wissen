@@ -369,3 +369,11 @@ figure .img-credit { padding: .2rem 20px 0; }
 .summary .prose { font-family: var(--font); }
 .summary .prose p { font-size: 1.02rem; line-height: 1.6; color: var(--text-2); }
 .feed-header .logo-mark { box-shadow: none; }
+
+/* ---------- Ziehen zum Neuladen ---------- */
+.ptr { position: absolute; z-index: 6; left: 50%; top: calc(env(safe-area-inset-top) + 8px); width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center;
+  color: #fff; background: rgba(20, 20, 28, .82); box-shadow: 0 6px 20px rgba(0, 0, 0, .4); pointer-events: none;
+  transform: translate(-50%, calc(var(--pull) * 1px)) rotate(calc(var(--pull) * 4deg)); opacity: calc(var(--pull) / 70); transition: opacity .15s, background .2s; }
+.ptr.ready { background: var(--accent); opacity: 1; }
+.ptr.spinning { background: var(--accent); opacity: 1; transform: translate(-50%, 70px); }
+.ptr.spinning .icon { animation: spin .8s linear infinite; }

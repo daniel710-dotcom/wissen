@@ -38,6 +38,23 @@ await shot('03-feed');
 const firstTitle = await page.locator('.feed-card[data-index="0"] .feed-title').innerText();
 ok(firstTitle.length > 2, `Feed zeigt einen Beitrag: „${firstTitle}“`);
 
+// Ziehen zum Neuladen (ganz oben weiter nach unten ziehen)
+const idsBefore = await page.locator('.feed-card[data-id]').evaluateAll((els) => els.slice(0, 3).map((e) => e.dataset.id));
+await page.locator('.feed').evaluate(async (el) => {
+  const t = (y) => [new Touch({ identifier: 1, target: el, clientX: 200, clientY: y })];
+  const fire = (type, y) => el.dispatchEvent(new TouchEvent(type, { touches: type === 'touchend' ? [] : t(y), changedTouches: t(y), bubbles: true, cancelable: true }));
+  fire('touchstart', 150);
+  for (let y = 170; y <= 450; y += 20) { fire('touchmove', y); await new Promise((r) => setTimeout(r, 16)); }
+});
+await page.waitForTimeout(100);
+ok(await page.locator('.ptr.ready').count() === 1, 'Ziehen ganz oben zeigt „Zum Neuladen loslassen“');
+await shot('03b-neuladen');
+await page.locator('.feed').evaluate((el) => el.dispatchEvent(new TouchEvent('touchend', { touches: [], changedTouches: [new Touch({ identifier: 1, target: el, clientX: 200, clientY: 450 })], bubbles: true })));
+await page.locator('.ptr.spinning').waitFor({ timeout: 3000 });
+await page.locator('.ptr').waitFor({ state: 'detached', timeout: 10000 });
+const idsAfter = await page.locator('.feed-card[data-id]').evaluateAll((els) => els.slice(0, 3).map((e) => e.dataset.id));
+ok(idsAfter.length > 0 && idsAfter.join() !== idsBefore.join(), 'Loslassen lädt den Feed neu (neue Beiträge oben)');
+
 // Wischen
 await page.locator('.feed').evaluate((el) => el.scrollBy({ top: el.clientHeight }));
 await page.waitForTimeout(1200);
