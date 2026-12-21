@@ -36,7 +36,7 @@ export const DEFAULT_CATEGORIES = [
   {
     slug: 'koerper', name: 'Menschlicher Körper', icon: '🫀', color: '#ff5c7a',
     wiki: ['Organ (Anatomie)', 'Sinnesorgan'],
-    seeds: ['Darmflora', 'Menschliches Gehirn', 'Herz', 'Schlaf', 'Immunsystem', 'Auge', 'Neuroplastizität', 'Haut'],
+    seeds: ['Darmflora', 'Gehirn', 'Herz', 'Schlaf', 'Immunsystem', 'Auge', 'Neuroplastizität', 'Haut'],
   },
   {
     slug: 'wirtschaft', name: 'Wirtschaft & Finanzen', icon: '📈', color: '#f0b429',

@@ -21,9 +21,9 @@ async function getJson(url, attempt = 0) {
   if (wait > 0) await sleep(wait);
   const res = await fetch(url, { headers: { 'User-Agent': UA, 'Api-User-Agent': UA, Accept: 'application/json' } });
   if (res.status === 404) return null;
-  if ((res.status === 429 || res.status >= 500) && attempt < 4) {
-    const retry = Number(res.headers.get('retry-after')) || 2 ** attempt * 2;
-    await sleep(Math.min(retry, 30) * 1000);
+  if ((res.status === 429 || res.status >= 500) && attempt < 6) {
+    const retry = Math.max(Number(res.headers.get('retry-after')) || 0, 2 ** attempt * 3); // 3, 6, 12, 24 … s
+    await sleep(Math.min(retry, 60) * 1000);
     return getJson(url, attempt + 1);
   }
   if (!res.ok) throw new Error(`Wikipedia HTTP ${res.status}`);
@@ -177,9 +177,9 @@ export async function categoryMembers(category, lang = 'de', limit = 60) {
   const pages = (await getJson(url('page')))?.query?.categorymembers || [];
   const subcats = (await getJson(url('subcat')))?.query?.categorymembers || [];
   const titles = pages.map((p) => p.title);
-  // eine zufällige Unterkategorie dazunehmen, damit der Feed abwechslungsreich bleibt
-  const sub = subcats[Math.floor(Math.random() * subcats.length)];
-  if (sub) {
+  // bis zu 4 zufällige Unterkategorien dazunehmen, damit der Feed abwechslungsreich bleibt
+  const picked = subcats.map((c) => [Math.random(), c]).sort((a, b) => a[0] - b[0]).slice(0, 4).map((x) => x[1]);
+  for (const sub of picked) {
     const more = (await getJson(`${api(lang)}?action=query&format=json&formatversion=2&list=categorymembers&cmtitle=${encodeURIComponent(sub.title)}&cmtype=page&cmnamespace=0&cmlimit=${limit}`))?.query?.categorymembers || [];
     titles.push(...more.map((p) => p.title));
   }

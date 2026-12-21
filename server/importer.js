@@ -40,13 +40,13 @@ export function savePost(a, categoryId) {
 }
 
 /** Importiert genau einen Wikipedia-Artikel (für "manuell importieren"). */
-export async function importWikipediaTitle(title, lang, categoryId, { requireImage = false } = {}) {
+export async function importWikipediaTitle(title, lang, categoryId, { requireImage = false, auto = false } = {}) {
   const a = await fetchArticle(title, lang);
   if (!a) { log('wikipedia', title, 'skipped', 'Nicht gefunden oder Begriffsklärung'); return null; }
   if (requireImage && !a.imageUrl) { log('wikipedia', title, 'skipped', 'Kein Bild'); return null; }
   if (a.teaser.length < 120) { log('wikipedia', title, 'skipped', 'Zu kurz'); return null; }
   const removed = db.prepare("SELECT 1 FROM import_log WHERE source='wikipedia' AND item_key=? AND status='removed'").get(a.sourceKey);
-  if (removed && requireImage) return null; // vom Nutzer gelöscht -> nicht automatisch neu holen
+  if (removed && auto) return null; // vom Nutzer gelöscht -> nicht automatisch neu holen
   const { id, created } = savePost(a, categoryId);
   if (created) { log('wikipedia', title, 'imported', null, id); log('wikipedia', a.sourceKey, 'imported', null, id); }
   return { id, created };
@@ -65,7 +65,8 @@ export async function runImport({ perCategory, categoryIds } = {}) {
       state.current = cat.name;
       const lang = settings.wikipediaLang;
       // Erst die festgelegten Startartikel, dann Entdeckung über Wikipedia-Kategorien
-      let candidates = JSON.parse(cat.seed_titles).filter((t) => !alreadyTried('wikipedia', t));
+      const seeds = new Set(JSON.parse(cat.seed_titles));
+      let candidates = [...seeds].filter((t) => !alreadyTried('wikipedia', t));
       if (candidates.length < perCategory) {
         for (const wc of shuffle(JSON.parse(cat.wiki_categories))) {
           try {
@@ -79,7 +80,8 @@ export async function runImport({ perCategory, categoryIds } = {}) {
       for (const title of [...new Set(candidates)]) {
         if (added >= perCategory) break;
         try {
-          const r = await importWikipediaTitle(title, lang, cat.id, { requireImage: true });
+          // Fest gewählte Artikel auch ohne Bild; automatisch entdeckte nur mit Bild
+          const r = await importWikipediaTitle(title, lang, cat.id, { requireImage: !seeds.has(title), auto: true });
           if (r?.created) { added++; state.imported++; }
           else if (r && !r.created) log('wikipedia', title, 'skipped', 'Schon vorhanden');
         } catch (e) {
