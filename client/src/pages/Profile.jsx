@@ -62,7 +62,7 @@ export default function Profile() {
       <Sources />
       <CategoryManager />
       <Backup />
-      <p className="muted small center pad">WISSEN 0.2 · Inhalte aus Wikipedia, Wikidata, NASA und idw · keine KI-generierten Texte · deine Daten bleiben auf diesem Gerät</p>
+      <p className="muted small center pad">WISSEN 0.2 · Version vom {__BUILD__} · Inhalte aus Wikipedia, Wikidata, NASA und idw · keine KI-generierten Texte · deine Daten bleiben auf diesem Gerät</p>
     </div>
   );
 }
